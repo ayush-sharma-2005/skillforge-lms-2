@@ -14,12 +14,89 @@ import type {
 
 // ── Overview & Analytics ──────────────────────────────────────────
 
-export function fetchInstructorDashboard(): Promise<InstructorDashboard> {
-  return api.get<InstructorDashboard>('/instructors/dashboard')
+/** What GET /api/instructors/dashboard really returns. */
+interface ServerDashboard {
+  summary?: { totalCourses?: number; totalEnrolledStudents?: number }
+  courses?: {
+    courseId: string
+    title: string
+    price?: number
+    thumbnail?: string
+    isPublished: boolean
+    totalStudents?: number
+  }[]
 }
 
-export function fetchCourseAnalytics(courseId: string): Promise<CourseAnalytics> {
-  return api.get<CourseAnalytics>(`/instructors/analytics/courses/${courseId}`)
+export async function fetchInstructorDashboard(): Promise<InstructorDashboard> {
+  const raw = await api.get<ServerDashboard>('/instructors/dashboard')
+
+  const courses: InstructorCourse[] = (raw.courses ?? []).map((c) => {
+    const students = c.totalStudents ?? 0
+    return {
+      courseId: c.courseId,
+      title: c.title,
+      thumbnail: c.thumbnail,
+      totalEnrollments: students,
+      // The dashboard endpoint does not send these, so default them safely.
+      completionRate: 0,
+      averageProgress: 0,
+      // Estimate: price x enrolled students.
+      revenue: (c.price ?? 0) * students,
+      isPublished: c.isPublished,
+    }
+  })
+
+  return {
+    totalCourses: raw.summary?.totalCourses ?? courses.length,
+    totalStudents: raw.summary?.totalEnrolledStudents ?? 0,
+    totalRevenue: courses.reduce((sum, c) => sum + c.revenue, 0),
+    courses,
+  }
+}
+
+/** What GET /api/instructors/analytics/courses/:id really returns. */
+interface ServerCourseAnalytics {
+  course?: { id: string; title: string; totalLessons?: number; totalEnrolled?: number }
+  progressDistribution?: {
+    notStarted: number
+    inProgressLow: number
+    inProgressMid: number
+    nearCompletion: number
+    completed: number
+  }
+  completionRate?: number
+  funnel?: { lessonId: string; title: string; order: number; completions: number }[]
+}
+
+export async function fetchCourseAnalytics(courseId: string): Promise<CourseAnalytics> {
+  const raw = await api.get<ServerCourseAnalytics>(`/instructors/analytics/courses/${courseId}`)
+
+  const enrolled = raw.course?.totalEnrolled ?? 0
+  const dist = raw.progressDistribution
+  const completionRate = raw.completionRate ?? 0
+  const funnel = raw.funnel ?? []
+  const totalCompletions = funnel.reduce((sum, l) => sum + l.completions, 0)
+  const possible = funnel.length * enrolled
+
+  return {
+    courseId,
+    title: raw.course?.title ?? '',
+    totalEnrollments: enrolled,
+    // Students with any progress.
+    activeStudents: dist ? dist.inProgressLow + dist.inProgressMid + dist.nearCompletion + dist.completed : 0,
+    completionRate,
+    dropOffRate: enrolled > 0 ? 100 - completionRate : 0,
+    averageProgress: possible > 0 ? (totalCompletions / possible) * 100 : 0,
+    lessonStats: funnel.map((l) => ({
+      lessonId: l.lessonId,
+      title: l.title,
+      order: l.order,
+      completionCount: l.completions,
+      completionRate: enrolled > 0 ? (l.completions / enrolled) * 100 : 0,
+    })),
+    // The server has no per-course enrollment trend.
+    enrollmentTrend: [],
+  }
 }
 
 export function fetchOverviewAnalytics(): Promise<InstructorDashboard> {
