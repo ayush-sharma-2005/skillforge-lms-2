@@ -1,0 +1,339 @@
+import { useState, useEffect, useCallback } from 'react'
+import { useParams, Link } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Calendar,
+  Trophy,
+  AlertTriangle,
+  CheckCircle,
+  Lightbulb,
+  Users,
+} from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card'
+import { Badge, ErrorState, Skeleton } from '@/components/ui/Feedback'
+import { Button } from '@/components/ui/Button'
+import { getErrorMessage } from '@/lib/api'
+import { formatDate, formatRelative } from '@/lib/format'
+import { fetchAssignment, submitAssignment, fetchSubmissionDetail, fetchMyAssignedReviews } from './api'
+import type { Assignment, Submission, PeerReview } from './types'
+
+export function AssignmentDetailPage() {
+  const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>()
+
+  const [assignment, setAssignment] = useState<Assignment | null>(null)
+  const [submission, setSubmission] = useState<Submission | null>(null)
+  const [receivedReviews, setReceivedReviews] = useState<PeerReview[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Submission form state
+  const [content, setContent] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!assignmentId) return
+    setLoading(true)
+    setError(null)
+    try {
+      const [assignRes, reviewsRes] = await Promise.all([
+        fetchAssignment(assignmentId),
+        fetchMyAssignedReviews(),
+      ])
+      setAssignment(assignRes.assignment)
+
+      // Check for existing submission (uses submissionId = assignmentId as the lookup key per API spec)
+      try {
+        const subRes = await fetchSubmissionDetail(assignmentId)
+        setSubmission(subRes.submission)
+      } catch {
+        setSubmission(null)
+      }
+
+      // Filter received peer reviews for this assignment
+      if (assignRes.assignment.allowPeerReview) {
+        const received = reviewsRes.reviews.filter(
+          (r) => r.assignmentId === assignmentId && r.status === 'submitted',
+        )
+        setReceivedReviews(received)
+      }
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [assignmentId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const handleSubmit = async () => {
+    if (!assignmentId || !content.trim()) return
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      const { submission: sub } = await submitAssignment(assignmentId, content)
+      setSubmission(sub)
+      setContent('')
+    } catch (err) {
+      setSubmitError(getErrorMessage(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-8 space-y-4">
+        <Skeleton className="h-6 w-32 mb-2" />
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-48 w-full mt-4" />
+      </div>
+    )
+  }
+
+  if (error || !assignment) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-8">
+        <ErrorState message={error ?? 'Assignment not found'} onRetry={load} />
+      </div>
+    )
+  }
+
+  const isDueSoon = Boolean(
+    assignment?.dueDate &&
+      (new Date(assignment.dueDate).getTime() - Date.now()) / 86400000 < 2,
+  )
+  const isOverdue = Boolean(
+    assignment?.dueDate && new Date(assignment.dueDate).getTime() < Date.now(),
+  )
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8 space-y-6">
+      <Link
+        to={`/courses/${courseId}/assignments`}
+        className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
+      >
+        <ArrowLeft size={14} />
+        Back to Assignments
+      </Link>
+
+      {/* Header */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <CardTitle className="text-xl">{assignment.title}</CardTitle>
+            <Badge tone="neutral">{assignment.type === 'code' ? 'Code' : assignment.type === 'file' ? 'File Upload' : 'Text'}</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-muted text-sm leading-relaxed">{assignment.description}</p>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <span className="flex items-center gap-1.5 text-muted">
+              <Trophy size={14} className="text-primary" />
+              Max score: <span className="font-semibold text-foreground">{assignment.maxScore}</span>
+            </span>
+            {assignment.dueDate && (
+              <span
+                className={`flex items-center gap-1.5 ${isOverdue ? 'text-danger' : isDueSoon ? 'text-warning' : 'text-muted'}`}
+              >
+                <Calendar size={14} />
+                Due: <span className="font-semibold">{formatDate(assignment.dueDate)}</span>
+                {isOverdue && ' (Overdue)'}
+                {!isOverdue && isDueSoon && ' (Due soon)'}
+              </span>
+            )}
+            {assignment.allowPeerReview && (
+              <span className="flex items-center gap-1.5 text-muted">
+                <Users size={14} className="text-primary" />
+                Peer review enabled
+              </span>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Submission area */}
+      {!submission ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Your Submission</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {isOverdue && (
+              <div className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+                <AlertTriangle size={14} />
+                This assignment is past its due date.
+              </div>
+            )}
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder={assignment.type === 'code' ? 'Paste your code here…' : 'Write your answer here…'}
+              className="w-full min-h-[180px] rounded-lg border border-border bg-surface-muted p-3 text-sm text-foreground placeholder:text-muted focus:border-border-strong focus:outline-none resize-y font-mono"
+            />
+            {submitError && (
+              <p className="text-sm text-danger">{submitError}</p>
+            )}
+            <div className="flex justify-end">
+              <Button
+                onClick={() => void handleSubmit()}
+                disabled={submitting || !content.trim()}
+                size="sm"
+              >
+                {submitting ? 'Submitting…' : 'Submit Assignment'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Submitted content */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Your Submission</CardTitle>
+                <Badge
+                  tone={
+                    submission.status === 'graded'
+                      ? 'success'
+                      : submission.status === 'flagged'
+                        ? 'danger'
+                        : 'brand'
+                  }
+                >
+                  {submission.status === 'graded'
+                    ? 'Graded'
+                    : submission.status === 'flagged'
+                      ? 'Flagged'
+                      : 'Submitted'}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-xs text-muted">
+                Submitted {formatRelative(submission.submittedAt)}
+              </p>
+              <pre className="whitespace-pre-wrap break-words rounded-lg bg-surface-muted p-3 text-sm text-foreground font-mono border border-border">
+                {submission.content}
+              </pre>
+
+              {/* Score */}
+              {submission.status === 'graded' && submission.score !== undefined && (
+                <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2.5">
+                  <CheckCircle size={16} className="text-success" />
+                  <span className="text-sm font-semibold text-success">
+                    Score: {submission.score} / {assignment.maxScore}
+                  </span>
+                </div>
+              )}
+
+              {/* Instructor feedback */}
+              {submission.feedback && (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted uppercase tracking-wide">Instructor Feedback</p>
+                  <p className="text-sm text-foreground leading-relaxed">{submission.feedback}</p>
+                </div>
+              )}
+
+              {/* Plagiarism warning */}
+              {submission.plagiarismScore !== undefined && submission.plagiarismScore > 30 && (
+                <div className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2.5 text-sm text-warning">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                  <span>
+                    Plagiarism score: <strong>{submission.plagiarismScore}%</strong>. This submission has been
+                    flagged for review.
+                  </span>
+                </div>
+              )}
+
+              {/* AI Evaluation */}
+              {submission.aiEvaluation && (
+                <div className="space-y-3 rounded-lg border border-border bg-surface-muted p-4">
+                  <p className="text-xs font-semibold text-muted uppercase tracking-wide flex items-center gap-1.5">
+                    <Lightbulb size={13} />
+                    AI Evaluation
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted">AI Score:</span>
+                    <span className="font-semibold text-foreground">
+                      {submission.aiEvaluation.score} / {assignment.maxScore}
+                    </span>
+                  </div>
+                  <p className="text-sm text-foreground leading-relaxed">{submission.aiEvaluation.feedback}</p>
+                  {submission.aiEvaluation.suggestions.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted font-medium">Suggestions for improvement:</p>
+                      <ul className="space-y-1">
+                        {submission.aiEvaluation.suggestions.map((s, i) => (
+                          <li key={i} className="flex items-start gap-1.5 text-sm text-muted">
+                            <span className="mt-1.5 size-1.5 rounded-full bg-primary shrink-0" />
+                            {s}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Peer reviews received */}
+          {assignment.allowPeerReview && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Users size={16} />
+                  Peer Reviews Received
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {receivedReviews.length === 0 ? (
+                  <p className="text-sm text-muted">No peer reviews received yet.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {receivedReviews.map((review) => (
+                      <div
+                        key={review._id}
+                        className="rounded-lg border border-border bg-surface-muted p-4 space-y-2"
+                      >
+                        {review.score !== undefined && (
+                          <p className="text-sm font-semibold text-foreground">
+                            Score: {review.score} / {assignment.maxScore}
+                          </p>
+                        )}
+                        {review.feedback && (
+                          <p className="text-sm text-muted leading-relaxed">{review.feedback}</p>
+                        )}
+                        {review.codeComments.length > 0 && (
+                          <div className="space-y-1 mt-2">
+                            <p className="text-xs text-muted font-medium">Code comments:</p>
+                            {review.codeComments.map((cc, i) => (
+                              <div key={i} className="text-xs text-muted">
+                                <span className="font-mono font-semibold text-foreground">
+                                  Line {cc.lineNumber}:
+                                </span>{' '}
+                                {cc.comment}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <p className="text-xs text-muted">
+                          Reviewed {formatRelative(review.submittedAt)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

@@ -1,16 +1,17 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { LandingPage } from '@/features/home/LandingPage'
 import { NotFoundPage } from '@/features/home/NotFoundPage'
 import { RoleHome } from '@/features/home/RoleHome'
 import { Skeleton } from '@/components/ui/Feedback'
 import { ProtectedRoute, SessionGate } from '@/routes/ProtectedRoute'
 
-// Pages load on demand so the login screen stays light.
+// Pages load on demand so the initial bundle stays light.
 const CatalogPage = lazy(() => import('@/features/courses/CatalogPage').then((m) => ({ default: m.CatalogPage })))
 const CourseDetailPage = lazy(() => import('@/features/courses/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })))
 const LessonPage = lazy(() => import('@/features/lessons/LessonPage').then((m) => ({ default: m.LessonPage })))
@@ -18,6 +19,29 @@ const MyCoursesPage = lazy(() => import('@/features/student/MyCoursesPage').then
 const PathsPage = lazy(() => import('@/features/learningPaths/PathsPage').then((m) => ({ default: m.PathsPage })))
 const PathDetailPage = lazy(() => import('@/features/learningPaths/PathDetailPage').then((m) => ({ default: m.PathDetailPage })))
 const MyPathsPage = lazy(() => import('@/features/learningPaths/MyPathsPage').then((m) => ({ default: m.MyPathsPage })))
+
+// Assignments & Peer Reviews
+const AssignmentsPage = lazy(() => import('@/features/assignments/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage })))
+const AssignmentDetailPage = lazy(() => import('@/features/assignments/AssignmentDetailPage').then((m) => ({ default: m.AssignmentDetailPage })))
+const PeerReviewPage = lazy(() => import('@/features/peerReview/PeerReviewPage').then((m) => ({ default: m.PeerReviewPage })))
+const PeerReviewDetailPage = lazy(() => import('@/features/peerReview/PeerReviewDetailPage').then((m) => ({ default: m.PeerReviewDetailPage })))
+
+// Certificates
+const CertificatesPage = lazy(() => import('@/features/certificates/CertificatesPage').then((m) => ({ default: m.CertificatesPage })))
+const VerifyCertificatePage = lazy(() => import('@/features/certificates/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })))
+
+// Instructor
+const InstructorDashboardPage = lazy(() => import('@/features/instructor/InstructorDashboardPage').then((m) => ({ default: m.InstructorDashboardPage })))
+const InstructorCoursesPage = lazy(() => import('@/features/instructor/InstructorCoursesPage').then((m) => ({ default: m.InstructorCoursesPage })))
+const CourseAnalyticsPage = lazy(() => import('@/features/instructor/CourseAnalyticsPage').then((m) => ({ default: m.CourseAnalyticsPage })))
+
+// Org Admin
+const OrgDashboardPage = lazy(() => import('@/features/orgAdmin/OrgDashboardPage').then((m) => ({ default: m.OrgDashboardPage })))
+const OrgDetailPage = lazy(() => import('@/features/orgAdmin/OrgDetailPage').then((m) => ({ default: m.OrgDetailPage })))
+
+// Guardian
+const GuardianDashboardPage = lazy(() => import('@/features/guardian/GuardianDashboardPage').then((m) => ({ default: m.GuardianDashboardPage })))
+const StudentProgressPage = lazy(() => import('@/features/guardian/StudentProgressPage').then((m) => ({ default: m.StudentProgressPage })))
 
 function PageFallback() {
   return (
@@ -31,8 +55,8 @@ function PageFallback() {
 export default function App() {
   return (
     <Routes>
-      {/* Public */}
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      {/* Public routes */}
+      <Route path="/" element={<LandingPage />} />
       <Route
         path="/login"
         element={
@@ -51,8 +75,16 @@ export default function App() {
       />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route
+        path="/verify/:verificationId"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <VerifyCertificatePage />
+          </Suspense>
+        }
+      />
 
-      {/* Signed in */}
+      {/* Signed-in / Protected routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<RoleHome />} />
@@ -89,6 +121,22 @@ export default function App() {
             }
           />
           <Route
+            path="/courses/:courseId/assignments"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <AssignmentsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/courses/:courseId/assignments/:assignmentId"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <AssignmentDetailPage />
+              </Suspense>
+            }
+          />
+          <Route
             path="/learning-paths"
             element={
               <Suspense fallback={<PageFallback />}>
@@ -112,9 +160,96 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route
+            path="/peer-reviews"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <PeerReviewPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/peer-reviews/:reviewId"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <PeerReviewDetailPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/certificates"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <CertificatesPage />
+              </Suspense>
+            }
+          />
+
+          {/* Instructor routes */}
+          <Route
+            path="/instructor/dashboard"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <InstructorDashboardPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/courses"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <InstructorCoursesPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/courses/:courseId/analytics"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <CourseAnalyticsPage />
+              </Suspense>
+            }
+          />
+
+          {/* Org Admin routes */}
+          <Route
+            path="/org-admin"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <OrgDashboardPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/org-admin/organizations/:id"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <OrgDetailPage />
+              </Suspense>
+            }
+          />
+
+          {/* Guardian routes */}
+          <Route
+            path="/guardian"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <GuardianDashboardPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/guardian/students/:studentId"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <StudentProgressPage />
+              </Suspense>
+            }
+          />
         </Route>
       </Route>
 
+      {/* 404 */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
