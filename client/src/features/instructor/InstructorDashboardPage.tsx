@@ -106,13 +106,21 @@ function CourseRow({ course }: { course: InstructorCourse }) {
         </div>
       </div>
 
-      {/* Action */}
-      <Link
-        to={`/instructor/courses/${course.courseId}/analytics`}
-        className={buttonClasses({ variant: 'secondary', size: 'sm' })}
-      >
-        Analytics
-      </Link>
+      {/* Actions */}
+      <div className="flex gap-2">
+        <Link
+          to={`/instructor/courses/${course.courseId}/analytics`}
+          className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+        >
+          Analytics
+        </Link>
+        <Link
+          to={`/instructor/courses/${course.courseId}/builder`}
+          className={buttonClasses({ variant: 'ghost', size: 'sm' })}
+        >
+          Builder
+        </Link>
+      </div>
     </div>
   )
 }

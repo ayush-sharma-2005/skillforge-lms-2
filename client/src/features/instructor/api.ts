@@ -1,5 +1,18 @@
 import { api } from '@/lib/api'
-import type { CourseAnalytics, CourseStudent, InstructorDashboard } from './types'
+import type { Course, Lesson } from '@/types'
+import type {
+  CourseAnalytics,
+  CourseStudent,
+  CourseVersion,
+  InstructorAssignment,
+  InstructorCourse,
+  InstructorDashboard,
+  InstructorSubmissionDetail,
+  SubmissionsListResponse,
+  VersionDiffReport,
+} from './types'
+
+// ── Overview & Analytics ──────────────────────────────────────────
 
 export function fetchInstructorDashboard(): Promise<InstructorDashboard> {
   return api.get<InstructorDashboard>('/instructors/dashboard')
@@ -15,4 +28,146 @@ export function fetchOverviewAnalytics(): Promise<InstructorDashboard> {
 
 export function fetchCourseStudents(courseId: string): Promise<{ students: CourseStudent[] }> {
   return api.get<{ students: CourseStudent[] }>(`/instructors/courses/${courseId}/students`)
+}
+
+// ── Course Authoring ──────────────────────────────────────────────
+
+export function fetchMyCourses(): Promise<{ courses: InstructorCourse[] }> {
+  return api.get<{ courses: InstructorCourse[] }>('/courses/my-courses')
+}
+
+export interface CreateCourseInput {
+  title: string
+  description: string
+  shortDescription: string
+  category: string
+  level: 'beginner' | 'intermediate' | 'advanced'
+  price: number
+  language?: string
+  requirements?: string[]
+  learningOutcomes?: string[]
+  thumbnail?: string
+}
+
+export function createCourse(input: CreateCourseInput): Promise<{ course: Course }> {
+  return api.post<{ course: Course }>('/courses', input)
+}
+
+export function updateCourse(courseId: string, input: Partial<CreateCourseInput>): Promise<{ course: Course }> {
+  return api.patch<{ course: Course }>(`/courses/${courseId}`, input)
+}
+
+export function toggleCoursePublish(courseId: string): Promise<{ course: Course }> {
+  return api.patch<{ course: Course }>(`/courses/${courseId}/publish`)
+}
+
+export function deleteCourse(courseId: string): Promise<{ success: boolean }> {
+  return api.del<{ success: boolean }>(`/courses/${courseId}`)
+}
+
+// ── Lesson Management ─────────────────────────────────────────────
+
+export interface CreateLessonInput {
+  title: string
+  description?: string
+  videoUrl?: string
+  duration?: number
+  order?: number
+  transcript?: string
+  isPublished?: boolean
+}
+
+export function createLesson(courseId: string, input: CreateLessonInput): Promise<{ lesson: Lesson }> {
+  return api.post<{ lesson: Lesson }>(`/lessons/${courseId}`, input)
+}
+
+export function updateLesson(lessonId: string, input: Partial<CreateLessonInput>): Promise<{ lesson: Lesson }> {
+  return api.patch<{ lesson: Lesson }>(`/lessons/${lessonId}`, input)
+}
+
+export function deleteLesson(lessonId: string): Promise<{ success: boolean }> {
+  return api.del<{ success: boolean }>(`/lessons/${lessonId}`)
+}
+
+export function toggleLessonPublish(lessonId: string): Promise<{ lesson: Lesson }> {
+  return api.patch<{ lesson: Lesson }>(`/lessons/${lessonId}/publish`)
+}
+
+export function reorderLessons(courseId: string, lessonIds: string[]): Promise<{ lessons: Lesson[] }> {
+  return api.patch<{ lessons: Lesson[] }>(`/lessons/course/${courseId}/reorder`, { lessonIds })
+}
+
+// ── Course Versioning & Diff ──────────────────────────────────────
+
+export function fetchCourseVersions(courseId: string): Promise<{ versions: CourseVersion[] }> {
+  return api.get<{ versions: CourseVersion[] }>(`/course-versions/course/${courseId}`)
+}
+
+export function createCourseVersion(
+  courseId: string,
+  input: { version: string; changelog: string },
+): Promise<{ courseVersion: CourseVersion }> {
+  return api.post<{ courseVersion: CourseVersion }>(`/course-versions/course/${courseId}`, input)
+}
+
+export function compareCourseVersions(versionId1: string, versionId2: string): Promise<VersionDiffReport> {
+  return api.get<VersionDiffReport>(`/course-versions/compare/${versionId1}/${versionId2}`)
+}
+
+// ── Assignment & Submission Review ─────────────────────────────────
+
+export interface CreateAssignmentPayload {
+  courseId: string
+  lessonId?: string
+  title: string
+  description: string
+  assignmentType?: 'text' | 'code' | 'file'
+  dueDate: string
+  maxScore?: number
+  rubrics?: { criterion: string; maxPoints: number; description?: string }[]
+  similarityThreshold?: number
+  isPeerReviewEnabled?: boolean
+  peerReviewsPerSubmission?: number
+  aiEvaluationEnabled?: boolean
+  isPublished?: boolean
+}
+
+export function fetchInstructorAssignments(courseId: string): Promise<InstructorAssignment[]> {
+  return api.get<InstructorAssignment[]>(`/assignments/course/${courseId}`)
+}
+
+export function createAssignment(input: CreateAssignmentPayload): Promise<InstructorAssignment> {
+  return api.post<InstructorAssignment>('/assignments', input)
+}
+
+export function fetchAssignmentSubmissions(assignmentId: string): Promise<SubmissionsListResponse> {
+  return api.get<SubmissionsListResponse>(`/assignments/${assignmentId}/submissions`)
+}
+
+export function fetchSubmissionDetail(submissionId: string): Promise<InstructorSubmissionDetail> {
+  return api.get<InstructorSubmissionDetail>(`/assignments/submissions/${submissionId}`)
+}
+
+export function gradeSubmission(
+  submissionId: string,
+  payload: {
+    score?: number
+    feedback?: string
+    useAiScore?: boolean
+    rubricScores?: { criterion: string; score: number }[]
+  },
+): Promise<InstructorSubmissionDetail> {
+  return api.post<InstructorSubmissionDetail>(`/assignments/submissions/${submissionId}/grade`, payload)
+}
+
+export function triggerPlagiarismCheck(submissionId: string): Promise<{ success: boolean; similarityScore: number }> {
+  return api.post<{ success: boolean; similarityScore: number }>(
+    `/assignments/submissions/${submissionId}/plagiarism-check`,
+  )
+}
+
+export function triggerAiEvaluation(submissionId: string): Promise<{ success: boolean; evaluation: unknown }> {
+  return api.post<{ success: boolean; evaluation: unknown }>(
+    `/assignments/submissions/${submissionId}/ai-evaluation`,
+  )
 }

@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
   Calendar,
@@ -17,71 +18,68 @@ import { formatDate, formatRelative } from '@/lib/format'
 import { fetchAssignment, submitAssignment, fetchSubmissionDetail, fetchMyAssignedReviews } from './api'
 import type { Assignment, Submission, PeerReview } from './types'
 
+interface AssignmentDetailData {
+  assignment: Assignment
+  submission: Submission | null
+  receivedReviews: PeerReview[]
+}
+
 export function AssignmentDetailPage() {
   const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>()
-
-  const [assignment, setAssignment] = useState<Assignment | null>(null)
-  const [submission, setSubmission] = useState<Submission | null>(null)
-  const [receivedReviews, setReceivedReviews] = useState<PeerReview[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  // Submission form state
+  const queryClient = useQueryClient()
   const [content, setContent] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
 
-  const load = useCallback(async () => {
-    if (!assignmentId) return
-    setLoading(true)
-    setError(null)
-    try {
+  const {
+    data,
+    isLoading: loading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['assignment-detail', assignmentId],
+    queryFn: async (): Promise<AssignmentDetailData> => {
+      if (!assignmentId) throw new Error('Missing assignment ID')
       const [assignRes, reviewsRes] = await Promise.all([
         fetchAssignment(assignmentId),
         fetchMyAssignedReviews(),
       ])
-      setAssignment(assignRes.assignment)
 
-      // Check for existing submission (uses submissionId = assignmentId as the lookup key per API spec)
+      let sub: Submission | null = null
       try {
         const subRes = await fetchSubmissionDetail(assignmentId)
-        setSubmission(subRes.submission)
+        sub = subRes.submission
       } catch {
-        setSubmission(null)
+        sub = null
       }
 
-      // Filter received peer reviews for this assignment
-      if (assignRes.assignment.allowPeerReview) {
-        const received = reviewsRes.reviews.filter(
-          (r) => r.assignmentId === assignmentId && r.status === 'submitted',
-        )
-        setReceivedReviews(received)
+      const received = assignRes.assignment.allowPeerReview
+        ? reviewsRes.reviews.filter(
+            (r) => r.assignmentId === assignmentId && r.status === 'submitted',
+          )
+        : []
+
+      return {
+        assignment: assignRes.assignment,
+        submission: sub,
+        receivedReviews: received,
       }
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [assignmentId])
+    },
+    enabled: Boolean(assignmentId),
+  })
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const handleSubmit = async () => {
-    if (!assignmentId || !content.trim()) return
-    setSubmitting(true)
-    setSubmitError(null)
-    try {
-      const { submission: sub } = await submitAssignment(assignmentId, content)
-      setSubmission(sub)
+  const submitMutation = useMutation({
+    mutationFn: async (submittedContent: string) => {
+      if (!assignmentId) throw new Error('Missing assignment ID')
+      return submitAssignment(assignmentId, submittedContent)
+    },
+    onSuccess: (res) => {
       setContent('')
-    } catch (err) {
-      setSubmitError(getErrorMessage(err))
-    } finally {
-      setSubmitting(false)
-    }
-  }
+      queryClient.setQueryData<AssignmentDetailData | undefined>(
+        ['assignment-detail', assignmentId],
+        (old) => (old ? { ...old, submission: res.submission } : old),
+      )
+    },
+  })
 
   if (loading) {
     return (
@@ -95,21 +93,28 @@ export function AssignmentDetailPage() {
     )
   }
 
-  if (error || !assignment) {
+  if (error || !data) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <ErrorState message={error ?? 'Assignment not found'} onRetry={load} />
+        <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />
       </div>
     )
   }
 
+  const { assignment, submission, receivedReviews } = data
+
   const isDueSoon = Boolean(
-    assignment?.dueDate &&
-      (new Date(assignment.dueDate).getTime() - Date.now()) / 86400000 < 2,
+    assignment.dueDate &&
+      (new Date(assignment.dueDate).getTime() - now) / 86400000 < 2,
   )
   const isOverdue = Boolean(
-    assignment?.dueDate && new Date(assignment.dueDate).getTime() < Date.now(),
+    assignment.dueDate && new Date(assignment.dueDate).getTime() < now,
   )
+
+  const handleSubmit = () => {
+    if (!content.trim() || submitMutation.isPending) return
+    submitMutation.mutate(content)
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 space-y-6">
@@ -175,16 +180,16 @@ export function AssignmentDetailPage() {
               placeholder={assignment.type === 'code' ? 'Paste your code here…' : 'Write your answer here…'}
               className="w-full min-h-[180px] rounded-lg border border-border bg-surface-muted p-3 text-sm text-foreground placeholder:text-muted focus:border-border-strong focus:outline-none resize-y font-mono"
             />
-            {submitError && (
-              <p className="text-sm text-danger">{submitError}</p>
+            {submitMutation.isError && (
+              <p className="text-sm text-danger">{getErrorMessage(submitMutation.error)}</p>
             )}
             <div className="flex justify-end">
               <Button
-                onClick={() => void handleSubmit()}
-                disabled={submitting || !content.trim()}
+                onClick={handleSubmit}
+                disabled={submitMutation.isPending || !content.trim()}
                 size="sm"
               >
-                {submitting ? 'Submitting…' : 'Submit Assignment'}
+                {submitMutation.isPending ? 'Submitting…' : 'Submit Assignment'}
               </Button>
             </div>
           </CardContent>

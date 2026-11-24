@@ -26,6 +26,7 @@ export function RegisterPage() {
   const { user, register: registerUser } = useAuth()
   const navigate = useNavigate()
   const [banner, setBanner] = useState<string | null>(null)
+  const [selectedRole, setSelectedRole] = useState<'student' | 'instructor'>('student')
 
   const {
     register,
@@ -42,8 +43,12 @@ export function RegisterPage() {
   const onSubmit = handleSubmit(async ({ name, email, password }) => {
     setBanner(null)
     try {
-      await registerUser({ name, email, password })
-      toast.success('Account created. Welcome to SkillForge!')
+      await registerUser({ name, email, password, role: selectedRole })
+      toast.success(
+        selectedRole === 'instructor'
+          ? 'Instructor account created. Welcome to SkillForge!'
+          : 'Account created. Welcome to SkillForge!',
+      )
       navigate('/dashboard', { replace: true })
     } catch (error) {
       setBanner(applyServerError(error, setError, ['name', 'email', 'password']))
@@ -70,6 +75,37 @@ export function RegisterPage() {
             <span>{banner}</span>
           </div>
         )}
+
+        {/* Role toggle */}
+        <div>
+          <label className="block text-xs font-semibold text-muted uppercase tracking-wider mb-2">
+            I want to
+          </label>
+          <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-muted p-1 border border-border">
+            <button
+              type="button"
+              onClick={() => setSelectedRole('student')}
+              className={`rounded-lg py-2 text-sm font-semibold transition-all ${
+                selectedRole === 'student'
+                  ? 'bg-surface text-foreground shadow-soft'
+                  : 'text-muted hover:text-foreground'
+              }`}
+            >
+              🎓 Learn (Student)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRole('instructor')}
+              className={`rounded-lg py-2 text-sm font-semibold transition-all ${
+                selectedRole === 'instructor'
+                  ? 'bg-surface text-foreground shadow-soft'
+                  : 'text-muted hover:text-foreground'
+              }`}
+            >
+              👨‍🏫 Teach (Instructor)
+            </button>
+          </div>
+        </div>
 
         <Field label="Full name" autoComplete="name" placeholder="Your name" icon={<User className="size-5" />} error={errors.name?.message} {...register('name')} />
         <Field

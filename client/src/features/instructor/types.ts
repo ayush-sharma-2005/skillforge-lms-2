@@ -51,3 +51,132 @@ export interface CourseStudent {
   progress: number
   lastActiveAt: string | null
 }
+
+// ── Course Versioning & Diff ──────────────────────────────────────
+
+export interface CourseVersion {
+  id: string
+  version: string
+  versionNumber: number
+  changelog: string
+  isCurrent: boolean
+  createdAt: string
+  createdBy: {
+    _id: string
+    name: string
+    role: string
+  }
+}
+
+export interface VersionDiffMetadata {
+  from: string | number
+  to: string | number
+}
+
+export interface VersionDiffLesson {
+  lessonId: string
+  title: string
+  duration?: number
+  order?: number
+}
+
+export interface VersionModifiedLesson {
+  lessonId: string
+  title: string
+  changes: Record<string, { from: unknown; to: unknown }>
+}
+
+export interface VersionDiffReport {
+  fromVersion: {
+    id: string
+    version: string
+    versionNumber: number
+  }
+  toVersion: {
+    id: string
+    version: string
+    versionNumber: number
+  }
+  diff: {
+    metadataChanges: Record<string, VersionDiffMetadata>
+    addedLessonsCount: number
+    addedLessons: VersionDiffLesson[]
+    removedLessonsCount: number
+    removedLessons: VersionDiffLesson[]
+    modifiedLessonsCount: number
+    modifiedLessons: VersionModifiedLesson[]
+  }
+}
+
+// ── Assignment & Submission Review ─────────────────────────────────
+
+export interface AssignmentRubric {
+  criterion: string
+  maxPoints: number
+  description?: string
+}
+
+export interface InstructorAssignment {
+  _id: string
+  course: string
+  lesson?: { _id: string; title: string }
+  title: string
+  description: string
+  assignmentType: 'text' | 'code' | 'file'
+  allowedLanguages?: string[]
+  dueDate: string
+  maxScore: number
+  rubrics?: AssignmentRubric[]
+  similarityThreshold: number
+  isPeerReviewEnabled: boolean
+  peerReviewsPerSubmission: number
+  peerReviewDeadline?: string
+  aiEvaluationEnabled: boolean
+  isPublished: boolean
+  createdAt: string
+}
+
+export interface SubmissionAiEvaluation {
+  suggestedScore: number
+  confidence: number
+  feedback: string
+  rubricScores: { criterion: string; score: number; comment?: string }[]
+  suggestions: string[]
+  status: 'pending' | 'approved' | 'overridden'
+}
+
+export interface SubmissionGrade {
+  score: number
+  feedback: string
+  rubricScores?: { criterion: string; score: number }[]
+  gradedBy: string
+  gradedAt: string
+}
+
+export interface InstructorSubmissionDetail {
+  _id: string
+  assignment: {
+    _id: string
+    title: string
+    maxScore: number
+    rubrics?: AssignmentRubric[]
+    similarityThreshold: number
+    instructor: string
+  }
+  student: {
+    _id: string
+    name: string
+    email: string
+  }
+  content: string
+  submittedAt: string
+  status: 'submitted' | 'graded' | 'flagged'
+  plagiarismScore?: number
+  aiEvaluation?: SubmissionAiEvaluation
+  grade?: SubmissionGrade
+}
+
+export interface SubmissionsListResponse {
+  submissions: InstructorSubmissionDetail[]
+  count: number
+}

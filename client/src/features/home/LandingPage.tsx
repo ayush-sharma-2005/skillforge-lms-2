@@ -30,9 +30,8 @@ export function LandingPage() {
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-3">
-            <Logo className="size-8" />
-            <span className="text-xl font-bold tracking-tight text-foreground">SkillForge</span>
+          <Link to="/" className="flex items-center">
+            <Logo />
           </Link>
 
           <nav className="hidden items-center gap-8 md:flex" aria-label="Main Navigation">
@@ -275,9 +274,8 @@ export function LandingPage() {
       {/* Footer */}
       <footer className="border-t border-border bg-surface py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <Logo className="size-6" />
-            <span className="text-sm font-semibold text-foreground">SkillForge LMS</span>
+          <div className="flex items-center">
+            <Logo />
           </div>
           <p className="text-xs text-muted">
             &copy; 2026 SkillForge Learning Technologies. All rights reserved.

@@ -33,6 +33,7 @@ const student: NavItem[] = [
 const instructor: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
   { label: 'My Courses', to: '/instructor/courses', icon: Library },
+  { label: 'Assignments & Grading', to: '/instructor/assignments', icon: ClipboardCheck },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
   { label: 'Learning Paths', to: '/learning-paths', icon: Route },
 ]

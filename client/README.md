@@ -50,8 +50,15 @@ In development, Vite proxies all `/api` requests to `http://localhost:5000`, so 
 
 ### 3. Instructor Experience
 - `/instructor/dashboard` – Executive metrics (total revenue, active students, enrollment rates) and course performance table
-- `/instructor/courses` – Course management hub with publication badges and direct analytics links
+- `/instructor/courses` – Course management hub with publication badges, "Create Course" action, and direct analytics links
+- `/instructor/courses/new` & `/instructor/courses/:courseId/builder` – Full Course Builder with 3 tabs:
+  - **Course Information**: Metadata, pricing, skill level, and publish toggle
+  - **Curriculum**: Sequenced video lesson management with add/delete/visibility toggles
+  - **Versions & Diff**: Immutable version snapshots (v1.0.0, etc.) and side-by-side visual diff comparison
 - `/instructor/courses/:courseId/analytics` – In-depth course telemetry: student completion funnel, drop-off bar charts, 30-day enrollment velocity, and student roster table
+- `/instructor/assignments` – Course assignment management hub with assignment creation modal
+- `/instructor/assignments/:assignmentId/submissions` – Student submission roster with plagiarism risk indicators and AI grade suggestions
+- `/instructor/submissions/:submissionId/review` – Code review portal with 1-click **"Approve AI Grade"**, manual grade override, and on-demand plagiarism/AI rescanning
 
 ### 4. Organization Administrator Experience
 - `/org-admin` – Multi-tenant organization dashboard with seat allocation bars and subscription tiers

@@ -48,7 +48,7 @@ const setAuthCookie = (res: Response, userId: string): void => {
 
 // REGISTER
 export const register = asyncHandler(async (req, res) => {
-  const { name, email, password } = req.body as RegisterInput;
+  const { name, email, password, role } = req.body as RegisterInput;
 
   const existingUser = await User.findOne({ email });
 
@@ -62,6 +62,7 @@ export const register = asyncHandler(async (req, res) => {
     name,
     email,
     password: hashedPassword,
+    role: role || "student",
   });
 
   setAuthCookie(res, user.id);

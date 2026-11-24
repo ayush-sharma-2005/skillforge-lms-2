@@ -8,6 +8,7 @@ export const registerSchema = z.object({
     .email()
     .transform((value) => value.toLowerCase()),
   password: z.string().min(8).max(72),
+  role: z.enum(["student", "instructor", "admin", "org_admin"]).optional(),
 });
 
 export const loginSchema = z.object({

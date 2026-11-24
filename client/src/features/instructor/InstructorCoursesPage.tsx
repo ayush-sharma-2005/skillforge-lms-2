@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Compass, PencilLine } from 'lucide-react'
+import { BookOpen, PencilLine, Plus } from 'lucide-react'
 import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Card, CardContent } from '@/components/ui/Card'
 import { buttonClasses } from '@/components/ui/buttonStyles'
@@ -73,11 +73,11 @@ function CourseCard({ course }: { course: InstructorCourse }) {
             Analytics
           </Link>
           <Link
-            to={`/courses/${course.courseId}`}
+            to={`/instructor/courses/${course.courseId}/builder`}
             className={buttonClasses({ variant: 'ghost', size: 'sm' })}
           >
             <PencilLine className="size-4" aria-hidden="true" />
-            Edit
+            Course Builder
           </Link>
         </div>
       </CardContent>
@@ -91,23 +91,38 @@ export function InstructorCoursesPage() {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">My Courses</h1>
-        <p className="mt-1 text-muted">Manage and review all your courses.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">My Courses</h1>
+          <p className="mt-1 text-muted">Manage, build, and review all your courses.</p>
+        </div>
+
+        <Link
+          to="/instructor/courses/new"
+          className={buttonClasses({ size: 'md' })}
+        >
+          <Plus className="size-4" /> Create Course
+        </Link>
       </div>
 
       {isPending ? (
         <CoursesSkeleton />
       ) : isError ? (
-        <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />
+        <ErrorState
+          message={getErrorMessage(error, 'Could not load your courses')}
+          onRetry={() => void refetch()}
+        />
       ) : data.courses.length === 0 ? (
         <EmptyState
-          icon={<Compass className="size-7" />}
-          title="You haven't created any courses yet"
-          description="Once you create a course it will appear here. Browse the catalog for inspiration."
+          icon={<BookOpen className="size-8" aria-hidden="true" />}
+          title="No courses yet"
+          description="You haven't authored any courses yet. Start building your first course syllabus now."
           action={
-            <Link to="/courses" className={buttonClasses()}>
-              Browse catalog
+            <Link
+              to="/instructor/courses/new"
+              className={buttonClasses()}
+            >
+              <Plus className="size-4" /> Create First Course
             </Link>
           }
         />

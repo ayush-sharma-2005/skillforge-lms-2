@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, setUnauthorizedHandler } from '@/lib/api'
-import type { AuthResponse, User } from '@/types'
+import type { AuthResponse, User, UserRole } from '@/types'
 
 interface AuthContextValue {
   user: User | null
   /** True only while we are checking for an existing session on first load. */
   loading: boolean
   login: (input: { email: string; password: string }) => Promise<User>
-  register: (input: { name: string; email: string; password: string }) => Promise<User>
+  register: (input: { name: string; email: string; password: string; role?: UserRole }) => Promise<User>
   logout: () => Promise<void>
 }
 

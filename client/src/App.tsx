@@ -34,6 +34,10 @@ const VerifyCertificatePage = lazy(() => import('@/features/certificates/VerifyC
 const InstructorDashboardPage = lazy(() => import('@/features/instructor/InstructorDashboardPage').then((m) => ({ default: m.InstructorDashboardPage })))
 const InstructorCoursesPage = lazy(() => import('@/features/instructor/InstructorCoursesPage').then((m) => ({ default: m.InstructorCoursesPage })))
 const CourseAnalyticsPage = lazy(() => import('@/features/instructor/CourseAnalyticsPage').then((m) => ({ default: m.CourseAnalyticsPage })))
+const CourseBuilderPage = lazy(() => import('@/features/instructor/CourseBuilderPage').then((m) => ({ default: m.CourseBuilderPage })))
+const InstructorAssignmentsPage = lazy(() => import('@/features/instructor/InstructorAssignmentsPage').then((m) => ({ default: m.InstructorAssignmentsPage })))
+const AssignmentSubmissionsPage = lazy(() => import('@/features/instructor/AssignmentSubmissionsPage').then((m) => ({ default: m.AssignmentSubmissionsPage })))
+const SubmissionReviewDetailPage = lazy(() => import('@/features/instructor/SubmissionReviewDetailPage').then((m) => ({ default: m.SubmissionReviewDetailPage })))
 
 // Org Admin
 const OrgDashboardPage = lazy(() => import('@/features/orgAdmin/OrgDashboardPage').then((m) => ({ default: m.OrgDashboardPage })))
@@ -207,6 +211,46 @@ export default function App() {
             element={
               <Suspense fallback={<PageFallback />}>
                 <CourseAnalyticsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/courses/new"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <CourseBuilderPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/courses/:courseId/builder"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <CourseBuilderPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/assignments"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <InstructorAssignmentsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/assignments/:assignmentId/submissions"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <AssignmentSubmissionsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/instructor/submissions/:submissionId/review"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <SubmissionReviewDetailPage />
               </Suspense>
             }
           />
