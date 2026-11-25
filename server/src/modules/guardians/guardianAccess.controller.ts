@@ -1,4 +1,4 @@
-import type { Response } from "express";
+﻿import type { Response } from "express";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 
@@ -20,7 +20,7 @@ import { asyncHandler } from "../../utils/asyncHandler";
 import { ApiError } from "../../utils/ApiError";
 import type { AuthRequest } from "../../middlewares/auth.middleware";
 
-// INVITE GUARDIAN — Student
+// INVITE GUARDIAN â€” Student
 export const inviteGuardian = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
   const studentId = authReq.userId;
@@ -100,7 +100,7 @@ export const inviteGuardian = asyncHandler(async (req, res: Response) => {
   });
 });
 
-// ACCEPT GUARDIAN INVITATION — Guardian User
+// ACCEPT GUARDIAN INVITATION â€” Guardian User
 export const acceptGuardianInvite = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
   const guardianUserId = authReq.userId;
@@ -155,7 +155,7 @@ export const acceptGuardianInvite = asyncHandler(async (req, res: Response) => {
   });
 });
 
-// GET MY GUARDIANS — Student
+// GET MY GUARDIANS â€” Student
 export const getMyGuardians = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
   const studentId = authReq.userId;
@@ -175,7 +175,7 @@ export const getMyGuardians = asyncHandler(async (req, res: Response) => {
   });
 });
 
-// UPDATE GUARDIAN PERMISSIONS — Student
+// UPDATE GUARDIAN PERMISSIONS â€” Student
 export const updateGuardianPermissions = asyncHandler(
   async (req, res: Response) => {
     const authReq = req as AuthRequest;
@@ -211,7 +211,7 @@ export const updateGuardianPermissions = asyncHandler(
   }
 );
 
-// REVOKE GUARDIAN ACCESS — Student
+// REVOKE GUARDIAN ACCESS â€” Student
 export const revokeGuardianAccess = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
   const studentId = authReq.userId;
@@ -245,7 +245,7 @@ export const revokeGuardianAccess = asyncHandler(async (req, res: Response) => {
   });
 });
 
-// GET GUARDIAN'S LINKED STUDENTS — Guardian User
+// GET GUARDIAN'S LINKED STUDENTS â€” Guardian User
 export const getGuardianStudents = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
   const guardianUserId = authReq.userId;
@@ -276,7 +276,7 @@ export const getGuardianStudents = asyncHandler(async (req, res: Response) => {
   });
 });
 
-// GET PERMITTED STUDENT PROGRESS — Guardian User
+// GET PERMITTED STUDENT PROGRESS â€” Guardian User
 // Strictly filters out private messages, passwords, billing, and sensitive personal information
 export const getStudentProgressForGuardian = asyncHandler(
   async (req, res: Response) => {
@@ -400,7 +400,7 @@ export const getStudentProgressForGuardian = asyncHandler(
         {
           $group: {
             _id: null,
-            totalSeconds: { $sum: "$totalActiveSeconds" },
+            totalSeconds: { $sum: "$durationSeconds" },
             sessionCount: { $sum: 1 },
           },
         },

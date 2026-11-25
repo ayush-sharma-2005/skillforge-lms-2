@@ -1,10 +1,14 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Users, ChevronRight } from 'lucide-react'
-import { fetchGuardianStudents } from '../orgAdmin/api'
-import { getErrorMessage } from '@/lib/api'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card'
+import { ChevronRight, Users } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
+import { Field } from '@/components/ui/Field'
+import { getErrorMessage } from '@/lib/api'
+import { fetchLinkedStudents } from './api'
+import { extractInviteToken, PERMISSION_OPTIONS } from './helpers'
 
 function StudentCardSkeleton() {
   return (
@@ -19,64 +23,94 @@ function StudentCardSkeleton() {
 }
 
 export function GuardianDashboardPage() {
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['guardian-students'],
-    queryFn: fetchGuardianStudents,
-  })
+  const navigate = useNavigate()
+  const [code, setCode] = useState('')
+  const token = extractInviteToken(code)
 
-  const students = data?.students ?? []
+  const query = useQuery({ queryKey: ['guardian', 'students'], queryFn: () => fetchLinkedStudents() })
+  const students = query.data ?? []
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">My Students</h1>
-        <p className="mt-1 text-sm text-muted">Monitor your students' learning progress.</p>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">My students</h1>
+        <p className="mt-1 text-muted">Follow the learning progress of students who invited you.</p>
       </div>
 
-      {isLoading && (
+      <Card>
+        <CardHeader>
+          <CardTitle>Got an invite?</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (token) navigate(`/guardian/accept/${token}`)
+            }}
+          >
+            <div className="flex-1">
+              <Field
+                label="Invite link or code"
+                placeholder="Paste the link the student sent you"
+                autoComplete="off"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+            <Button type="submit" size="lg" disabled={!token}>
+              Continue
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {query.isPending && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => <StudentCardSkeleton key={i} />)}
+          {Array.from({ length: 3 }).map((_, i) => (
+            <StudentCardSkeleton key={i} />
+          ))}
         </div>
       )}
 
-      {isError && (
-        <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />
-      )}
+      {query.isError && <ErrorState message={getErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
 
-      {!isLoading && !isError && students.length === 0 && (
+      {query.data && students.length === 0 && (
         <EmptyState
           icon={<Users className="size-7" />}
-          title="No students linked to your account"
-          description="Contact your administrator to link student accounts."
+          title="No students linked to your account yet"
+          description="Ask the student to invite you from their My Guardians page, then paste the invite link above."
         />
       )}
 
-      {!isLoading && !isError && students.length > 0 && (
+      {students.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {students.map((s) => (
-            <Link
-              key={s.studentId}
-              to={`/guardian/students/${s.studentId}`}
-              className="group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
-            >
-              <Card className="h-full transition-shadow duration-200 group-hover:shadow-md">
-                <CardHeader>
-                  <div>
-                    <CardTitle className="group-hover:text-primary transition-colors">
-                      {s.studentName}
-                    </CardTitle>
-                    <p className="text-sm text-muted mt-0.5">{s.studentEmail}</p>
-                  </div>
-                  <ChevronRight className="size-5 text-muted group-hover:text-primary transition-colors shrink-0" />
-                </CardHeader>
-                <CardContent className="pt-3 flex flex-wrap gap-2">
-                  {s.permissions.viewProgress && <Badge tone="brand">Progress</Badge>}
-                  {s.permissions.viewCertificates && <Badge tone="success">Certificates</Badge>}
-                  {s.permissions.viewLearningTime && <Badge tone="neutral">Learning Time</Badge>}
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+          {students.map((s) => {
+            if (!s.student) return null
+            return (
+              <Link
+                key={s.linkId}
+                to={`/guardian/students/${s.student._id}`}
+                className="group rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Card className="h-full transition-shadow duration-200 group-hover:shadow-float">
+                  <CardHeader>
+                    <div className="min-w-0">
+                      <CardTitle className="truncate transition-colors group-hover:text-primary">{s.student.name}</CardTitle>
+                      {s.student.email && <p className="mt-0.5 truncate text-sm text-muted">{s.student.email}</p>}
+                    </div>
+                    <ChevronRight className="size-5 shrink-0 text-muted transition-colors group-hover:text-primary" aria-hidden="true" />
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-2 pt-3">
+                    <Badge tone="brand">{s.relationship}</Badge>
+                    {PERMISSION_OPTIONS.filter((o) => s.permissions[o.key]).map((o) => (
+                      <Badge key={o.key}>{o.label}</Badge>
+                    ))}
+                  </CardContent>
+                </Card>
+              </Link>
+            )
+          })}
         </div>
       )}
     </div>

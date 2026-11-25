@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardCheck,
   Compass,
+  Eye,
   FolderOpen,
   LayoutDashboard,
   Library,
@@ -12,6 +13,7 @@ import {
   MessageSquareWarning,
   Route,
   ShieldCheck,
+  UserPlus,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -32,6 +34,8 @@ const student: NavItem[] = [
   { label: 'My Paths', to: '/my-paths', icon: Map },
   { label: 'Peer Reviews', to: '/peer-reviews', icon: ClipboardCheck },
   { label: 'Certificates', to: '/certificates', icon: Award },
+  { label: 'My Guardians', to: '/guardians', icon: UserPlus },
+  { label: 'Guardian View', to: '/guardian', icon: Eye },
 ]
 
 const instructor: NavItem[] = [

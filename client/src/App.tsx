@@ -52,6 +52,10 @@ const AdminCoursesPage = lazy(() => import('@/features/admin/AdminCoursesPage').
 const OrgDashboardPage = lazy(() => import('@/features/orgAdmin/OrgDashboardPage').then((m) => ({ default: m.OrgDashboardPage })))
 const OrgDetailPage = lazy(() => import('@/features/orgAdmin/OrgDetailPage').then((m) => ({ default: m.OrgDetailPage })))
 
+// Guardian invite flow
+const MyGuardiansPage = lazy(() => import('@/features/guardian/MyGuardiansPage').then((m) => ({ default: m.MyGuardiansPage })))
+const AcceptInvitePage = lazy(() => import('@/features/guardian/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
+
 // Guardian
 const GuardianDashboardPage = lazy(() => import('@/features/guardian/GuardianDashboardPage').then((m) => ({ default: m.GuardianDashboardPage })))
 const StudentProgressPage = lazy(() => import('@/features/guardian/StudentProgressPage').then((m) => ({ default: m.StudentProgressPage })))
@@ -316,6 +320,8 @@ export default function App() {
           </Route>
 
           {/* Guardian routes */}
+          <Route path="/guardians" element={<Suspense fallback={<PageFallback />}><MyGuardiansPage /></Suspense>} />
+          <Route path="/guardian/accept/:inviteToken" element={<Suspense fallback={<PageFallback />}><AcceptInvitePage /></Suspense>} />
           <Route
             path="/guardian"
             element={

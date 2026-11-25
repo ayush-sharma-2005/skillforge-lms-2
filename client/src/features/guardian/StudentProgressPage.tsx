@@ -1,194 +1,176 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Award, Clock, BookOpen } from 'lucide-react'
-import { fetchStudentProgress } from '../orgAdmin/api'
-import { getErrorMessage } from '@/lib/api'
-import { Card, CardContent } from '@/components/ui/Card'
+import { ArrowLeft, Award, BookOpen, Clock, Lock } from 'lucide-react'
 import { Badge, EmptyState, ErrorState, Progress, Skeleton } from '@/components/ui/Feedback'
-import { formatRelative, formatHours } from '@/lib/format'
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) return '—'
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-// ── Loading skeleton ──────────────────────────────────────────────────────────
+import { Card, CardContent } from '@/components/ui/Card'
+import { getErrorMessage } from '@/lib/api'
+import { formatDate, formatHours, formatRelative } from '@/lib/format'
+import { fetchChildProgress } from './api'
+import { PERMISSION_OPTIONS } from './helpers'
 
 function PageSkeleton() {
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6" aria-busy="true" aria-label="Loading">
       <Skeleton className="h-5 w-32" />
       <Skeleton className="h-9 w-64" />
-      <Skeleton className="h-5 w-48" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i}><CardContent><Skeleton className="h-28 w-full" /></CardContent></Card>
+          <Skeleton key={i} className="h-32 rounded-2xl" />
         ))}
       </div>
     </div>
   )
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
-
 export function StudentProgressPage() {
   const { studentId = '' } = useParams<{ studentId: string }>()
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['student-progress', studentId],
-    queryFn: () => fetchStudentProgress(studentId),
+  const query = useQuery({
+    queryKey: ['guardian', 'progress', studentId],
+    queryFn: () => fetchChildProgress(studentId),
     enabled: Boolean(studentId),
   })
 
-  if (isLoading) return <PageSkeleton />
+  if (query.isPending) return <PageSkeleton />
+  if (query.isError) return <ErrorState message={getErrorMessage(query.error)} onRetry={() => void query.refetch()} />
 
-  if (isError) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8">
-        <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} />
-      </div>
-    )
-  }
-
-  if (!data) return null
-
-  const { student, courses, learningTime, certificates } = data
+  const data = query.data
+  const hidden = PERMISSION_OPTIONS.filter((o) => !data.permissions[o.key])
 
   return (
-    <div className="space-y-8 p-4 sm:p-6 lg:p-8">
-      {/* Back link */}
-      <Link
-        to="/guardian"
-        className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="size-4" />
-        My Students
+    <div className="space-y-8">
+      <Link to="/guardian" className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        My students
       </Link>
 
-      {/* Student header */}
       <div>
-        <h1 className="text-2xl font-bold text-foreground">{student.name}</h1>
-        <p className="mt-1 text-sm text-muted">{student.email}</p>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">{data.student.name}</h1>
+        <div className="mt-2 flex items-center gap-2">
+          <Badge tone="brand">{data.relationship}</Badge>
+        </div>
       </div>
 
-      {/* Learning time summary */}
-      <section aria-labelledby="time-heading">
-        <h2 id="time-heading" className="mb-3 text-lg font-semibold text-foreground flex items-center gap-2">
-          <Clock className="size-5 text-primary" />
-          Learning Time
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Card>
-            <CardContent className="flex items-center gap-4">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tan/25 text-primary">
-                <Clock className="size-5" />
-              </div>
-              <div>
-                <p className="text-xs text-muted">Total hours</p>
-                <p className="text-xl font-bold text-foreground">{formatHours(learningTime.totalHours)}</p>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="flex items-center gap-4">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tan/25 text-primary">
-                <Clock className="size-5" />
-              </div>
-              <div>
-                <p className="text-xs text-muted">Past 7 days</p>
-                <p className="text-xl font-bold text-foreground">{formatHours(learningTime.past7DaysHours)}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </section>
+      {hidden.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-muted px-4 py-3 text-sm text-muted">
+          <Lock className="size-4" aria-hidden="true" />
+          Not shared by the student:
+          {hidden.map((o) => (
+            <Badge key={o.key}>{o.label}</Badge>
+          ))}
+        </p>
+      )}
 
-      {/* Courses section */}
-      <section aria-labelledby="courses-heading">
-        <h2 id="courses-heading" className="mb-3 text-lg font-semibold text-foreground flex items-center gap-2">
-          <BookOpen className="size-5 text-primary" />
-          Enrolled Courses
-        </h2>
-
-        {courses.length === 0 ? (
-          <EmptyState
-            icon={<BookOpen className="size-7" />}
-            title="No courses enrolled"
-            description="This student has not enrolled in any courses yet."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses.map((c) => (
-              <Card key={c.courseId}>
-                {c.thumbnail && (
-                  <img
-                    src={c.thumbnail}
-                    alt={c.title}
-                    className="h-32 w-full rounded-t-2xl object-cover"
-                  />
-                )}
-                <CardContent className="space-y-3">
-                  <p className="font-semibold text-foreground line-clamp-2">{c.title}</p>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-muted">
-                      <span>Progress</span>
-                      <span>{c.progress.completedLessons}/{c.progress.totalLessons} lessons</span>
-                    </div>
-                    <Progress value={c.progress.percentage} label={`${c.title} progress: ${c.progress.percentage}%`} />
-                    <p className="text-right text-xs text-muted">{c.progress.percentage}%</p>
-                  </div>
-                  <p className="text-xs text-muted">
-                    Last accessed: <span className="text-foreground">{formatRelative(c.lastAccessedAt)}</span>
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
+      {data.attendanceTime && (
+        <section aria-labelledby="time-heading" className="space-y-3">
+          <h2 id="time-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <Clock className="size-5 text-primary" aria-hidden="true" />
+            Study time
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Card>
+              <CardContent>
+                <p className="text-sm text-muted">Total time</p>
+                <p className="mt-1 text-2xl font-bold text-foreground">{formatHours(data.attendanceTime.totalHours)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent>
+                <p className="text-sm text-muted">Study sessions</p>
+                <p className="mt-1 text-2xl font-bold text-foreground">{data.attendanceTime.totalSessions}</p>
+              </CardContent>
+            </Card>
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* Certificates section */}
-      <section aria-labelledby="certs-heading">
-        <h2 id="certs-heading" className="mb-3 text-lg font-semibold text-foreground flex items-center gap-2">
-          <Award className="size-5 text-primary" />
-          Certificates
-        </h2>
+      {data.courses && (
+        <section aria-labelledby="courses-heading" className="space-y-3">
+          <h2 id="courses-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <BookOpen className="size-5 text-primary" aria-hidden="true" />
+            Enrolled courses
+          </h2>
 
-        {certificates.length === 0 ? (
-          <EmptyState
-            icon={<Award className="size-7" />}
-            title="No certificates yet"
-            description="Certificates appear after completing a course."
-          />
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted text-muted">
-                <tr>
-                  <th className="px-4 py-3 text-left font-semibold">Course</th>
-                  <th className="px-4 py-3 text-left font-semibold">Issued</th>
-                  <th className="px-4 py-3 text-left font-semibold">Expires</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {certificates.map((cert) => (
-                  <tr key={cert._id} className="bg-surface hover:bg-surface-muted transition-colors">
-                    <td className="px-4 py-3 font-medium text-foreground">{cert.courseTitle}</td>
-                    <td className="px-4 py-3 text-muted">{formatDate(cert.issuedAt)}</td>
-                    <td className="px-4 py-3 text-muted">
-                      {cert.expiresAt ? formatDate(cert.expiresAt) : (
-                        <Badge tone="success">No expiry</Badge>
-                      )}
-                    </td>
+          {data.courses.length === 0 ? (
+            <EmptyState
+              icon={<BookOpen className="size-7" />}
+              title="No courses yet"
+              description="This student has not enrolled in any course."
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {data.courses.map((c) => (
+                <Card key={c.courseId}>
+                  {c.thumbnail && <img src={c.thumbnail} alt="" className="h-32 w-full rounded-t-2xl object-cover" />}
+                  <CardContent className="space-y-3">
+                    <p className="line-clamp-2 font-semibold text-foreground">{c.title}</p>
+                    {c.progress ? (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-xs text-muted">
+                          <span>Progress</span>
+                          <span>
+                            {c.progress.completedLessons}/{c.progress.totalLessons} lessons
+                          </span>
+                        </div>
+                        <Progress value={c.progress.percentage} label={`${c.title} progress: ${c.progress.percentage}%`} />
+                        <p className="text-right text-xs text-muted">{c.progress.percentage}%</p>
+                        <p className="text-xs text-muted">
+                          Last active: <span className="text-foreground">{formatRelative(c.progress.lastAccessedAt)}</span>
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted">Progress is not shared.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {data.certificates && (
+        <section aria-labelledby="certs-heading" className="space-y-3">
+          <h2 id="certs-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <Award className="size-5 text-primary" aria-hidden="true" />
+            Certificates
+          </h2>
+
+          {data.certificates.length === 0 ? (
+            <EmptyState
+              icon={<Award className="size-7" />}
+              title="No certificates yet"
+              description="Certificates appear after a course is completed."
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <caption className="sr-only">Certificates</caption>
+                <thead className="bg-surface-muted text-muted">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold">Course</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Issued</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Expires</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {data.certificates.map((cert) => (
+                    <tr key={cert._id} className="bg-surface">
+                      <td className="px-4 py-3 font-medium text-foreground">{cert.metadata?.courseTitle ?? 'Course'}</td>
+                      <td className="px-4 py-3 text-muted">{formatDate(cert.issuedAt)}</td>
+                      <td className="px-4 py-3 text-muted">{cert.expiresAt ? formatDate(cert.expiresAt) : 'No expiry'}</td>
+                      <td className="px-4 py-3">
+                        <Badge tone={cert.status === 'active' ? 'success' : 'neutral'}>{cert.status}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

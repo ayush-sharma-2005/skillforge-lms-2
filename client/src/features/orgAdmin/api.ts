@@ -4,8 +4,6 @@ import type {
   OrgMember,
   OrgAnalytics,
   BulkEnrollResult,
-  GuardianStudent,
-  StudentProgressForGuardian,
 } from './types'
 
 export function fetchOrganizations(): Promise<{ organizations: Organization[] }> {
@@ -30,12 +28,4 @@ export function bulkEnroll(
   courseId: string,
 ): Promise<BulkEnrollResult> {
   return api.post<BulkEnrollResult>(`/organizations/${id}/bulk-enroll`, { emails, courseId })
-}
-
-export function fetchGuardianStudents(): Promise<{ students: GuardianStudent[] }> {
-  return api.get<{ students: GuardianStudent[] }>('/guardians/students')
-}
-
-export function fetchStudentProgress(studentId: string): Promise<StudentProgressForGuardian> {
-  return api.get<StudentProgressForGuardian>(`/guardians/students/${studentId}/progress`)
 }
