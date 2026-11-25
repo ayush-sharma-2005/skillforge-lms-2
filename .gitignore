@@ -7,3 +7,11 @@ coverage/
 .test_mongo_db_*
 *.log
 .DS_Store
+
+PROJECT_CONTEXT.txt
+ADMIN_CONTEXT.txt
+
+SERVER_MAP.txt
+CLIENT_MAP.txt
+PROJECT_CONTEXT.txt
+ADMIN_CONTEXT.txt

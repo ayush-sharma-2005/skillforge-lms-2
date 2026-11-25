@@ -39,6 +39,10 @@ const InstructorAssignmentsPage = lazy(() => import('@/features/instructor/Instr
 const AssignmentSubmissionsPage = lazy(() => import('@/features/instructor/AssignmentSubmissionsPage').then((m) => ({ default: m.AssignmentSubmissionsPage })))
 const SubmissionReviewDetailPage = lazy(() => import('@/features/instructor/SubmissionReviewDetailPage').then((m) => ({ default: m.SubmissionReviewDetailPage })))
 
+const ContentToolsPage = lazy(() => import('@/features/instructor/ContentToolsPage').then((m) => ({ default: m.ContentToolsPage })))
+const PeerReviewSetupPage = lazy(() => import('@/features/instructor/PeerReviewSetupPage').then((m) => ({ default: m.PeerReviewSetupPage })))
+const ModerationPage = lazy(() => import('@/features/instructor/ModerationPage').then((m) => ({ default: m.ModerationPage })))
+
 // Org Admin
 const OrgDashboardPage = lazy(() => import('@/features/orgAdmin/OrgDashboardPage').then((m) => ({ default: m.OrgDashboardPage })))
 const OrgDetailPage = lazy(() => import('@/features/orgAdmin/OrgDetailPage').then((m) => ({ default: m.OrgDetailPage })))
@@ -189,89 +193,117 @@ export default function App() {
             }
           />
 
-          {/* Instructor routes */}
-          <Route
-            path="/instructor/dashboard"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <InstructorDashboardPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/courses"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <InstructorCoursesPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/courses/:courseId/analytics"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <CourseAnalyticsPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/courses/new"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <CourseBuilderPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/courses/:courseId/builder"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <CourseBuilderPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/assignments"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <InstructorAssignmentsPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/assignments/:assignmentId/submissions"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <AssignmentSubmissionsPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/instructor/submissions/:submissionId/review"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <SubmissionReviewDetailPage />
-              </Suspense>
-            }
-          />
+          {/* Instructor routes (instructor + admin only) */}
+          <Route element={<ProtectedRoute roles={['instructor', 'admin']} />}>
+            <Route
+              path="/instructor/dashboard"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <InstructorDashboardPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/courses"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <InstructorCoursesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/courses/:courseId/analytics"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <CourseAnalyticsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/courses/new"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <CourseBuilderPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/courses/:courseId/builder"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <CourseBuilderPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/assignments"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <InstructorAssignmentsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/assignments/:assignmentId/submissions"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <AssignmentSubmissionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/submissions/:submissionId/review"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <SubmissionReviewDetailPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/content"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <ContentToolsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/peer-reviews"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <PeerReviewSetupPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/moderation"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <ModerationPage />
+                </Suspense>
+              }
+            />
+          </Route>
 
-          {/* Org Admin routes */}
-          <Route
-            path="/org-admin"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <OrgDashboardPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="/org-admin/organizations/:id"
-            element={
-              <Suspense fallback={<PageFallback />}>
-                <OrgDetailPage />
-              </Suspense>
-            }
-          />
+          {/* Org Admin routes (org_admin + admin only) */}
+          <Route element={<ProtectedRoute roles={['org_admin', 'admin']} />}>
+            <Route
+              path="/org-admin"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <OrgDashboardPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/org-admin/organizations/:id"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <OrgDetailPage />
+                </Suspense>
+              }
+            />
+          </Route>
 
           {/* Guardian routes */}
           <Route

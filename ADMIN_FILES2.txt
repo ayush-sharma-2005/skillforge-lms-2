@@ -1,0 +1,1316 @@
+﻿
+
+
+===== FILE: server\src\modules\admin\admin.controller.ts =====
+
+import { User } from "../auth/auth.model";
+import { Course } from "../courses/course.model";
+import Enrollment from "../enrollments/enrollment.model";
+import { asyncHandler } from "../../utils/asyncHandler";
+import { ApiError } from "../../utils/ApiError";
+import type { AuthRequest } from "../../middlewares/auth.middleware";
+import mongoose from "mongoose";
+
+// ==========================================
+// ADMIN DASHBOARD
+// ==========================================
+
+export const getAdminDashboard = asyncHandler(async (req, res) => {
+  const authReq = req as AuthRequest;
+
+  if (!authReq.userId) {
+    throw new ApiError(401, "Authentication required");
+  }
+
+  if (authReq.userRole !== "admin") {
+    throw new ApiError(403, "Admin access required");
+  }
+
+  const [
+    totalUsers,
+    totalStudents,
+    totalInstructors,
+    totalCourses,
+    publishedCourses,
+    unpublishedCourses,
+    totalEnrollments,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.countDocuments({ role: "student" }),
+    User.countDocuments({ role: "instructor" }),
+    Course.countDocuments(),
+    Course.countDocuments({ isPublished: true }),
+    Course.countDocuments({ isPublished: false }),
+    Enrollment.countDocuments(),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    message: "Admin dashboard fetched successfully",
+    data: {
+      users: {
+        total: totalUsers,
+        students: totalStudents,
+        instructors: totalInstructors,
+      },
+      courses: {
+        total: totalCourses,
+        published: publishedCourses,
+        unpublished: unpublishedCourses,
+      },
+      totalEnrollments,
+    },
+  });
+});
+
+// ==========================================
+// GET ALL USERS + SEARCH + ROLE FILTER
+// ==========================================
+
+export const getAllUsers = asyncHandler(async (req, res) => {
+  const authReq = req as AuthRequest;
+
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+  const skip = (page - 1) * limit;
+
+  const search =
+    typeof req.query.search === "string" ? req.query.search.trim() : "";
+
+  const role =
+    typeof req.query.role === "string" ? req.query.role : undefined;
+
+  const isActive =
+    typeof req.query.isActive === "string"
+      ? req.query.isActive
+      : undefined;
+
+  const filter: Record<string, unknown> = {};
+
+  if (search) {
+    filter.$or = [
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+    ];
+  }
+
+  if (role) {
+    if (!["student", "instructor", "admin"].includes(role)) {
+      throw new ApiError(400, "Invalid user role");
+    }
+
+    filter.role = role;
+  }
+
+  if (isActive !== undefined) {
+    if (isActive !== "true" && isActive !== "false") {
+      throw new ApiError(400, "isActive must be true or false");
+    }
+
+    filter.isActive = isActive === "true";
+  }
+
+  const [users, totalUsers] = await Promise.all([
+    User.find(filter)
+      .select("-password -passwordResetToken -passwordResetExpires")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    User.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    message: "Users fetched successfully",
+    data: {
+      users,
+      pagination: {
+        totalUsers,
+        currentPage: page,
+        totalPages: Math.ceil(totalUsers / limit),
+        limit,
+      },
+    },
+  });
+});
+
+// ==========================================
+// GET USER DETAILS BY ID
+// ==========================================
+export const getUserById = asyncHandler(async (req, res) => {
+  const userId = String(req.params.userId);
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new ApiError(400, "Invalid user ID");
+  }
+
+  const user = await User.findById(userId).select(
+    "-password -passwordResetToken -passwordResetExpires"
+  );
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "User details fetched successfully",
+    data: user,
+  });
+});
+
+// ==========================================
+// ACTIVATE / DEACTIVATE USER
+// ==========================================
+
+export const updateUserStatus = asyncHandler(async (req, res) => {
+  const authReq = req as AuthRequest;
+  const userId = String(req.params.userId);
+  const { isActive } = req.body as { isActive?: boolean };
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new ApiError(400, "Invalid user ID");
+  }
+
+  if (typeof isActive !== "boolean") {
+    throw new ApiError(400, "isActive must be a boolean");
+  }
+
+  if (authReq.userId === userId && isActive === false) {
+    throw new ApiError(400, "You cannot deactivate your own account");
+  }
+
+  const user = await User.findById(userId);
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  user.isActive = isActive;
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: `User ${isActive ? "activated" : "deactivated"} successfully`,
+    data: {
+      userId: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+    },
+  });
+});
+
+// ==========================================
+// GET ALL COURSES + SEARCH + FILTER
+// ==========================================
+
+export const getAllCourses = asyncHandler(async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+  const skip = (page - 1) * limit;
+
+  const search =
+    typeof req.query.search === "string"
+      ? req.query.search.trim()
+      : "";
+
+  const isPublished =
+    typeof req.query.isPublished === "string"
+      ? req.query.isPublished
+      : undefined;
+
+  const filter: Record<string, unknown> = {};
+
+  // Search by course title
+  if (search) {
+    filter.title = {
+      $regex: search,
+      $options: "i",
+    };
+  }
+
+  // Filter published / unpublished courses
+  if (isPublished !== undefined) {
+    if (isPublished !== "true" && isPublished !== "false") {
+      throw new ApiError(400, "isPublished must be true or false");
+    }
+
+    filter.isPublished = isPublished === "true";
+  }
+
+  const [courses, totalCourses] = await Promise.all([
+    Course.find(filter)
+      .populate("instructor", "name email")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Course.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    success: true,
+    message: "Courses fetched successfully",
+    data: {
+      courses,
+      pagination: {
+        totalCourses,
+        currentPage: page,
+        totalPages: Math.ceil(totalCourses / limit),
+        limit,
+      },
+    },
+  });
+});
+
+// ==========================================
+// GET COURSE DETAILS BY ID
+// ==========================================
+
+export const getCourseById = asyncHandler(async (req, res) => {
+  const courseId = String(req.params.courseId);
+
+  if (!mongoose.Types.ObjectId.isValid(courseId)) {
+    throw new ApiError(400, "Invalid course ID");
+  }
+
+  const course = await Course.findById(courseId)
+    .populate("instructor", "name email")
+    .lean();
+
+  if (!course) {
+    throw new ApiError(404, "Course not found");
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "Course details fetched successfully",
+    data: course,
+  });
+});
+
+// ==========================================
+// APPROVE / PUBLISH COURSE
+// ==========================================
+
+export const approveCourse = asyncHandler(async (req, res) => {
+  const courseId = String(req.params.courseId);
+
+  if (!mongoose.Types.ObjectId.isValid(courseId)) {
+    throw new ApiError(400, "Invalid course ID");
+  }
+
+  const course = await Course.findById(courseId);
+
+  if (!course) {
+    throw new ApiError(404, "Course not found");
+  }
+
+  course.isPublished = true;
+  await course.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Course approved and published successfully",
+    data: {
+      courseId: course._id,
+      title: course.title,
+      isPublished: course.isPublished,
+    },
+  });
+});
+
+// ==========================================
+// REJECT / UNPUBLISH COURSE
+// ==========================================
+
+export const rejectCourse = asyncHandler(async (req, res) => {
+  const courseId = String(req.params.courseId);
+
+  if (!mongoose.Types.ObjectId.isValid(courseId)) {
+    throw new ApiError(400, "Invalid course ID");
+  }
+
+  const course = await Course.findById(courseId);
+
+  if (!course) {
+    throw new ApiError(404, "Course not found");
+  }
+
+  course.isPublished = false;
+  await course.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Course unpublished successfully",
+    data: {
+      courseId: course._id,
+      title: course.title,
+      isPublished: course.isPublished,
+    },
+  });
+});
+
+// ==========================================
+// DELETE COURSE
+// ==========================================
+
+export const adminDeleteCourse = asyncHandler(async (req, res) => {
+  const courseId = String(req.params.courseId);
+
+  if (!mongoose.Types.ObjectId.isValid(courseId)) {
+    throw new ApiError(400, "Invalid course ID");
+  }
+
+  const course = await Course.findById(courseId);
+
+  if (!course) {
+    throw new ApiError(404, "Course not found");
+  }
+
+  await Course.findByIdAndDelete(courseId);
+
+  res.status(200).json({
+    success: true,
+    message: "Course deleted successfully",
+  });
+});
+
+
+===== FILE: client\src\components\ui\index.ts =====
+
+export * from './Button'
+export * from './buttonStyles'
+export * from './Card'
+export * from './Checkbox'
+export * from './CourseThumb'
+export * from './Feedback'
+export * from './Field'
+export * from './FilterBar'
+export * from './Logo'
+export * from './Pagination'
+export * from './ProgressRing'
+export * from './SearchInput'
+export * from './Select'
+export * from './Tabs'
+export * from './ThemedToaster'
+export * from './ThemeToggle'
+
+
+
+===== FILE: client\src\components\ui\Button.tsx =====
+
+import { forwardRef, type ButtonHTMLAttributes } from 'react'
+import { Loader2 } from 'lucide-react'
+import { buttonClasses, type Size, type Variant } from './buttonStyles'
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant
+  size?: Size
+  loading?: boolean
+  fullWidth?: boolean
+}
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = 'primary', size = 'md', loading = false, fullWidth = false, className, disabled, children, ...props },
+  ref,
+) {
+  return (
+    <button
+      ref={ref}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={buttonClasses({ variant, size, fullWidth, className })}
+      {...props}
+    >
+      {loading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+      {children}
+    </button>
+  )
+})
+
+
+
+===== FILE: client\src\components\ui\Card.tsx =====
+
+import type { HTMLAttributes } from 'react'
+import { cn } from '@/lib/cn'
+
+export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('rounded-2xl border border-border bg-surface shadow-soft', className)} {...props} />
+}
+
+export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('flex items-start justify-between gap-4 px-6 pt-6', className)} {...props} />
+}
+
+export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+  return <h2 className={cn('text-lg font-semibold tracking-tight text-foreground', className)} {...props} />
+}
+
+export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('p-6', className)} {...props} />
+}
+
+
+
+===== FILE: client\src\components\ui\Feedback.tsx =====
+
+import type { HTMLAttributes, ReactNode } from 'react'
+import { AlertCircle } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import { Button } from './Button'
+
+export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div aria-hidden="true" className={cn('animate-pulse rounded-lg bg-border/70', className)} {...props} />
+}
+
+interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
+  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'brand'
+}
+
+const badgeTones = {
+  neutral: 'bg-surface-muted text-muted',
+  brand: 'bg-tan/30 text-primary-dark',
+  success: 'bg-success/15 text-success',
+  warning: 'bg-warning/15 text-warning',
+  danger: 'bg-danger/15 text-danger',
+}
+
+export function Badge({ tone = 'neutral', className, ...props }: BadgeProps) {
+  return (
+    <span
+      className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize', badgeTones[tone], className)}
+      {...props}
+    />
+  )
+}
+
+interface ProgressProps {
+  value: number
+  label: string
+  className?: string
+}
+
+export function Progress({ value, label, className }: ProgressProps) {
+  const clamped = Math.max(0, Math.min(100, value))
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={clamped}
+      className={cn('h-2 w-full overflow-hidden rounded-full bg-border', className)}
+    >
+      <div className="h-full rounded-full bg-brand-gradient transition-[width] duration-700" style={{ width: `${clamped}%` }} />
+    </div>
+  )
+}
+
+interface StateProps {
+  icon: ReactNode
+  title: string
+  description?: string
+  action?: ReactNode
+  className?: string
+}
+
+export function EmptyState({ icon, title, description, action, className }: StateProps) {
+  return (
+    <div className={cn('flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong px-6 py-14 text-center', className)}>
+      <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-tan/25 text-primary" aria-hidden="true">
+        {icon}
+      </div>
+      <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+      {description && <p className="mt-1 max-w-sm text-sm text-muted">{description}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  )
+}
+
+export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center justify-center rounded-2xl border border-danger/30 bg-danger/5 px-6 py-12 text-center">
+      <AlertCircle className="mb-3 size-8 text-danger" aria-hidden="true" />
+      <h3 className="text-lg font-semibold text-foreground">Could not load this</h3>
+      <p className="mt-1 max-w-sm text-sm text-muted">{message}</p>
+      {onRetry && (
+        <Button variant="secondary" size="sm" className="mt-5" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
+  )
+}
+
+
+
+===== FILE: client\src\components\ui\Select.tsx =====
+
+import { forwardRef, useId, type SelectHTMLAttributes } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import { filterActiveClass, filterControlClass, filterLabelClass } from './filterStyles'
+
+interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  label: string
+  /** Hide the visible label but keep it for screen readers. */
+  hideLabel?: boolean
+  /** Highlights the control when a non-default option is chosen. */
+  active?: boolean
+}
+
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
+  { label, hideLabel = false, active = false, className, id, children, ...props },
+  ref,
+) {
+  const autoId = useId()
+  const selectId = id ?? autoId
+  return (
+    <div className="w-full">
+      <label htmlFor={selectId} className={cn(filterLabelClass, hideLabel && 'sr-only')}>
+        {label}
+      </label>
+      <div className="relative">
+        <select
+          ref={ref}
+          id={selectId}
+          className={cn(filterControlClass, 'cursor-pointer appearance-none pl-4 pr-10', active && filterActiveClass, className)}
+          {...props}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          className={cn('pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2', active ? 'text-primary' : 'text-muted')}
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  )
+})
+
+
+
+===== FILE: client\src\components\ui\SearchInput.tsx =====
+
+import { useId } from 'react'
+import { Search, X } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import { filterActiveClass, filterControlClass, filterLabelClass } from './filterStyles'
+
+interface SearchInputProps {
+  value: string
+  onChange: (value: string) => void
+  label?: string
+  placeholder?: string
+  id?: string
+  className?: string
+}
+
+export function SearchInput({ value, onChange, label = 'Search', placeholder = 'Searchâ€¦', id, className }: SearchInputProps) {
+  const autoId = useId()
+  const inputId = id ?? autoId
+  return (
+    <div className={cn('w-full', className)}>
+      <label htmlFor={inputId} className={filterLabelClass}>
+        {label}
+      </label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        <input
+          id={inputId}
+          type="search"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={cn(
+            filterControlClass,
+            'pl-11 pr-10 placeholder:text-muted/70 [&::-webkit-search-cancel-button]:appearance-none',
+            value && filterActiveClass,
+          )}
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label="Clear search"
+            className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-border hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+
+
+===== FILE: client\src\components\ui\Pagination.tsx =====
+
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button } from './Button'
+
+interface PaginationProps {
+  page: number
+  totalPages: number
+  onChange: (page: number) => void
+}
+
+export function Pagination({ page, totalPages, onChange }: PaginationProps) {
+  if (totalPages <= 1) return null
+  return (
+    <nav aria-label="Pagination" className="flex items-center justify-center gap-3">
+      <Button variant="secondary" size="sm" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page">
+        <ChevronLeft className="size-4" aria-hidden="true" /> Previous
+      </Button>
+      <span className="text-sm text-muted" aria-current="page">
+        Page <span className="font-semibold text-foreground">{page}</span> of {totalPages}
+      </span>
+      <Button variant="secondary" size="sm" onClick={() => onChange(page + 1)} disabled={page >= totalPages} aria-label="Next page">
+        Next <ChevronRight className="size-4" aria-hidden="true" />
+      </Button>
+    </nav>
+  )
+}
+
+
+
+===== FILE: client\src\components\ui\FilterBar.tsx =====
+
+import type { ReactNode } from 'react'
+import { SlidersHorizontal, X } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import { Card } from './Card'
+
+export interface FilterChip {
+  key: string
+  label: string
+  onRemove: () => void
+}
+
+interface FilterBarProps {
+  /** SearchInput and Select controls. They are laid out in a responsive grid. */
+  children: ReactNode
+  /** One chip per active filter. Clicking a chip removes that filter. */
+  chips?: FilterChip[]
+  onClear?: () => void
+  className?: string
+}
+
+/** Card that groups the filter controls, shows a count of active filters and a clear-all action. */
+export function FilterBar({ children, chips = [], onClear, className }: FilterBarProps) {
+  const activeCount = chips.length
+  return (
+    <Card className={cn('overflow-hidden', className)}>
+      <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-4 py-2.5 sm:px-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
+          Filters
+          {activeCount > 0 && (
+            <span className="rounded-full bg-brand-gradient px-2 py-0.5 text-xs font-semibold text-on-primary" aria-label={`${activeCount} active`}>
+              {activeCount}
+            </span>
+          )}
+        </div>
+        {activeCount > 0 && onClear && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-muted transition-colors hover:bg-border hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" /> Clear all
+          </button>
+        )}
+      </div>
+
+      <form
+        role="search"
+        onSubmit={(e) => e.preventDefault()}
+        className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-[2fr_1fr_1fr_1fr]"
+      >
+        {children}
+      </form>
+
+      {activeCount > 0 && (
+        <ul className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5" aria-label="Active filters">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <button
+                type="button"
+                onClick={chip.onRemove}
+                aria-label={`Remove filter: ${chip.label}`}
+                className="group inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface-muted px-3 py-1 text-sm font-medium text-foreground transition-colors hover:border-danger/60 hover:text-danger"
+              >
+                {chip.label}
+                <X className="size-3.5 text-muted group-hover:text-danger" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+
+
+===== FILE: client\src\types\index.ts =====
+
+// Shapes mirror the server responses (server/src/modules/*).
+
+export type UserRole = 'student' | 'instructor' | 'admin' | 'org_admin'
+
+export interface User {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  isEmailVerified?: boolean
+  createdAt?: string
+}
+
+export interface AuthResponse {
+  user: User
+}
+
+/** GET /api/students/dashboard and /api/students/my-courses */
+export interface CourseProgress {
+  completedLessons: number
+  totalLessons: number
+  percentage: number
+  lastAccessedAt: string | null
+}
+
+export interface EnrolledCourse {
+  courseId: string
+  title: string
+  shortDescription?: string
+  description: string
+  thumbnail?: string
+  price: number
+  category: string
+  level: string
+  enrolledAt: string | null
+  progress: CourseProgress
+}
+
+export interface DashboardSummary {
+  totalEnrolledCourses: number
+  completedCourses: number
+  inProgressCourses: number
+  overallProgress: number
+}
+
+export interface StudentDashboard {
+  summary: DashboardSummary
+  courses: EnrolledCourse[]
+  recentLearning: EnrolledCourse[]
+}
+
+/** GET /api/learning-time/student/summary */
+export interface TimeSummary {
+  totalAllTimeSeconds: number
+  totalAllTimeHours: number
+  past7DaysHours: number
+  past30DaysHours: number
+  dailyAverageMinutes: number
+}
+
+export interface DailyTime {
+  date: string
+  seconds: number
+  minutes: number
+  hours: number
+}
+
+export interface CourseTime {
+  courseId: string
+  title?: string
+  thumbnail?: string
+  totalSeconds: number
+  totalHours: number
+  activeDaysCount: number
+  percentageShare: number
+}
+
+export interface StudentTimeAnalytics {
+  summary: TimeSummary
+  dailyBreakdown: DailyTime[]
+  courseBreakdown: CourseTime[]
+}
+
+/* ---------------- Courses, lessons, progress, discussions (phase 2) ---------------- */
+
+export type CourseLevel = 'beginner' | 'intermediate' | 'advanced'
+
+export interface Pagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
+export interface InstructorRef {
+  _id: string
+  name: string
+}
+
+export interface PrerequisiteRef {
+  _id: string
+  title: string
+  level?: CourseLevel
+  thumbnail?: string
+  isPublished?: boolean
+}
+
+/** GET /api/courses and GET /api/courses/:id */
+export interface Course {
+  _id: string
+  title: string
+  description: string
+  shortDescription: string
+  thumbnail?: string
+  price: number
+  category: string
+  level: CourseLevel
+  language: string
+  supportedLanguages: string[]
+  instructor: InstructorRef
+  requirements: string[]
+  learningOutcomes: string[]
+  prerequisites: PrerequisiteRef[]
+  createdAt: string
+  activeLanguage?: string
+}
+
+export interface CourseListResponse {
+  courses: Course[]
+  pagination: Pagination
+}
+
+export interface CourseResponse {
+  course: Course
+}
+
+export type CourseSort = 'newest' | 'oldest' | 'price-low' | 'price-high'
+
+/** GET /api/enrollments/my-enrollments (active only) */
+export interface Enrollment {
+  _id: string
+  status: string
+  paymentStatus?: string
+  enrolledAt?: string
+  course: { _id: string; title: string } | null
+}
+
+export interface EnrollResponse {
+  enrollment: { _id: string; status: string; paymentStatus: string }
+}
+
+export interface LessonCaption {
+  language: string
+  label: string
+  url: string
+  isDefault?: boolean
+}
+
+/** GET /api/lessons/course/:courseId */
+export interface Lesson {
+  _id: string
+  course: string
+  title: string
+  description: string
+  videoUrl: string | null
+  duration: number
+  order: number
+  transcript: string | null
+  audioDescriptionUrl: string | null
+  captions: LessonCaption[]
+  isLocked: boolean
+  availableAt: string | null
+  activeLanguage?: string
+}
+
+export interface LessonListResponse {
+  lessons: Lesson[]
+  requestedLanguage: string
+}
+
+/** GET /api/progress/:courseId */
+export interface CourseProgressDetail {
+  courseId: string
+  completedLessons: number
+  totalLessons: number
+  percentage: number
+  completedLessonIds: string[]
+  lastAccessedAt: string | null
+}
+
+export interface CompleteLessonResponse {
+  courseId: string
+  lessonId: string
+  completedLessons: number
+  totalLessons: number
+  percentage: number
+}
+
+export interface DiscussionUser {
+  _id: string
+  name: string
+  role: UserRole
+}
+
+export interface DiscussionPost {
+  _id: string
+  user: DiscussionUser | null
+  content: string
+  isPinned: boolean
+  isInstructorReply: boolean
+  status: 'active' | 'flagged' | 'hidden'
+  createdAt: string
+}
+
+export interface DiscussionThread extends DiscussionPost {
+  replyCount: number
+  replies: DiscussionPost[]
+}
+
+export interface DiscussionListResponse {
+  lessonId: string
+  discussions: DiscussionThread[]
+  pagination: Pagination
+}
+
+// â”€â”€ Learning Paths â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+export interface LearningPathCourseRef {
+  _id: string
+  title: string
+  thumbnail?: string
+  price: number
+  category: string
+  level: string
+  isPublished?: boolean
+}
+
+export interface LearningPathCourse {
+  course: LearningPathCourseRef
+  order: number
+  prerequisites: LearningPathCourseRef[]
+}
+
+export interface LearningPath {
+  _id: string
+  title: string
+  description: string
+  thumbnail?: string
+  instructor: { _id: string; name: string; email?: string }
+  category: string
+  level: 'beginner' | 'intermediate' | 'advanced'
+  courses: LearningPathCourse[]
+  enrolledStudents?: string[]
+  isPublished: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LearningPathListResponse {
+  learningPaths: LearningPath[]
+  pagination: Pagination
+}
+
+export interface PathCourseStatus {
+  courseId: string
+  title: string
+  thumbnail?: string
+  price: number
+  level: string
+  order: number
+  isUnlocked: boolean
+  isEnrolled: boolean
+  status: 'locked' | 'available' | 'in_progress' | 'completed'
+  unmetPrerequisites: { courseId: string; title: string }[]
+  progress: { completedLessons: number; totalLessons: number; percentage: number }
+}
+
+export interface LearningPathProgress {
+  learningPath: {
+    id: string
+    title: string
+    description: string
+    thumbnail?: string
+    category: string
+    level: string
+  }
+  summary: {
+    totalCourses: number
+    completedCourses: number
+    unlockedCourses: number
+    lockedCourses: number
+    overallPathPercentage: number
+  }
+  courses: PathCourseStatus[]
+}
+
+export interface MyLearningPath {
+  _id: string
+  title: string
+  description: string
+  thumbnail?: string
+  instructor: { _id: string; name: string }
+  category: string
+  level: string
+  courses: LearningPathCourse[]
+}
+
+
+
+===== FILE: client\src\features\instructor\ModerationPage.tsx =====
+
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, EyeOff, Flag, MessageSquareReply, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/Button'
+import { Card, CardContent } from '@/components/ui/Card'
+import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
+import { Select } from '@/components/ui/Select'
+import { getErrorMessage } from '@/lib/api'
+import { formatDateTime } from '@/lib/format'
+import { fetchInstructorDashboard } from './api'
+import {
+  deleteDiscussion,
+  fetchFlaggedDiscussions,
+  moderateDiscussion,
+  replyToDiscussion,
+  type FlaggedDiscussion,
+} from './moderationApi'
+
+function FlaggedCard({ item, onChanged }: { item: FlaggedDiscussion; onChanged: () => void }) {
+  const [replyOpen, setReplyOpen] = useState(false)
+  const [reply, setReply] = useState('')
+
+  const moderate = useMutation({
+    mutationFn: (status: 'active' | 'hidden') => moderateDiscussion(item._id, { status }),
+    onSuccess: (_data, status) => {
+      toast.success(status === 'active' ? 'Post approved and visible again' : 'Post hidden from students')
+      onChanged()
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const remove = useMutation({
+    mutationFn: () => deleteDiscussion(item._id),
+    onSuccess: () => {
+      toast.success('Post deleted')
+      onChanged()
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const send = useMutation({
+    mutationFn: () => replyToDiscussion(item._id, reply.trim()),
+    onSuccess: () => {
+      toast.success('Reply posted as instructor')
+      setReply('')
+      setReplyOpen(false)
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const busy = moderate.isPending || remove.isPending
+
+  return (
+    <Card>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="danger">Flagged</Badge>
+          {item.parentDiscussionId && <Badge>Reply</Badge>}
+          <span className="text-sm text-muted">
+            {item.user?.name ?? 'Unknown user'} Â· {item.lesson?.title ?? 'Unknown lesson'} Â· {formatDateTime(item.createdAt)}
+          </span>
+        </div>
+
+        <p className="whitespace-pre-wrap rounded-xl bg-surface-muted p-4 text-foreground">{item.content}</p>
+
+        <div>
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <Flag className="size-4 text-danger" aria-hidden="true" />
+            {item.reports.length} {item.reports.length === 1 ? 'report' : 'reports'}
+          </p>
+          <ul className="space-y-1 text-sm text-muted">
+            {item.reports.map((r, i) => (
+              <li key={i}>
+                <span className="font-medium text-foreground">{r.reportedBy?.name ?? 'Someone'}:</span> {r.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {replyOpen && (
+          <div className="space-y-2">
+            <label htmlFor={`reply-${item._id}`} className="block text-sm font-medium text-foreground">
+              Your reply
+            </label>
+            <textarea
+              id={`reply-${item._id}`}
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              rows={3}
+              maxLength={2000}
+              className="w-full rounded-xl border border-border-strong bg-surface p-3 text-foreground focus:border-ring focus:outline-none focus:ring-4 focus:ring-ring/20"
+              placeholder="Write a reply that will show as an instructor answer"
+            />
+            <Button size="sm" loading={send.isPending} disabled={reply.trim().length < 2} onClick={() => send.mutate()}>
+              Post reply
+            </Button>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => moderate.mutate('active')}>
+            <CheckCircle2 className="size-4" aria-hidden="true" /> Keep (approve)
+          </Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => moderate.mutate('hidden')}>
+            <EyeOff className="size-4" aria-hidden="true" /> Hide
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReplyOpen((open) => !open)}>
+            <MessageSquareReply className="size-4" aria-hidden="true" /> Reply
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Delete this post and its replies? This cannot be undone.')) remove.mutate()
+            }}
+          >
+            <Trash2 className="size-4" aria-hidden="true" /> Delete
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function ModerationPage() {
+  const queryClient = useQueryClient()
+  const [selected, setSelected] = useState('')
+
+  const coursesQuery = useQuery({ queryKey: ['instructor', 'dashboard'], queryFn: fetchInstructorDashboard })
+  const courses = coursesQuery.data?.courses ?? []
+  const courseId = selected || courses[0]?.courseId || ''
+
+  const flaggedQuery = useQuery({
+    queryKey: ['moderation', courseId],
+    enabled: Boolean(courseId),
+    queryFn: () => fetchFlaggedDiscussions(courseId),
+  })
+
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['moderation', courseId] })
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Discussion moderation</h1>
+        <p className="mt-1 text-muted">Review posts that students reported in your courses.</p>
+      </div>
+
+      {coursesQuery.isPending && <Skeleton className="h-11 max-w-sm rounded-xl" />}
+      {coursesQuery.isError && (
+        <ErrorState message={getErrorMessage(coursesQuery.error)} onRetry={() => void coursesQuery.refetch()} />
+      )}
+
+      {coursesQuery.data && courses.length === 0 && (
+        <EmptyState icon={<Flag className="size-7" />} title="No courses yet" description="Create a course first. Reported posts will show up here." />
+      )}
+
+      {courses.length > 0 && (
+        <>
+          <div className="max-w-sm">
+            <Select label="Course" value={courseId} onChange={(e) => setSelected(e.target.value)}>
+              {courses.map((c) => (
+                <option key={c.courseId} value={c.courseId}>
+                  {c.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {flaggedQuery.isPending && <Skeleton className="h-48 rounded-2xl" />}
+          {flaggedQuery.isError && (
+            <ErrorState message={getErrorMessage(flaggedQuery.error)} onRetry={() => void flaggedQuery.refetch()} />
+          )}
+
+          {flaggedQuery.data && flaggedQuery.data.length === 0 && (
+            <EmptyState
+              icon={<CheckCircle2 className="size-7" />}
+              title="Nothing to review"
+              description="No reported posts in this course. Great!"
+            />
+          )}
+
+          <div className="space-y-4">
+            {flaggedQuery.data?.map((item) => (
+              <FlaggedCard key={item._id} item={item} onChanged={refresh} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+
+===== FILE: client\src\features\instructor\moderationApi.ts =====
+
+import { api } from '@/lib/api'
+
+export interface DiscussionReport {
+  reportedBy: { name: string; email?: string } | null
+  reason: string
+  createdAt: string
+}
+
+/** One item from GET /api/discussions/courses/:courseId/flagged */
+export interface FlaggedDiscussion {
+  _id: string
+  content: string
+  status: 'active' | 'flagged' | 'hidden'
+  isPinned: boolean
+  parentDiscussionId?: string | null
+  createdAt: string
+  user: { name: string; email?: string } | null
+  lesson: { title: string; order?: number } | null
+  reports: DiscussionReport[]
+}
+
+export function fetchFlaggedDiscussions(courseId: string): Promise<FlaggedDiscussion[]> {
+  return api
+    .get<{ flaggedDiscussions: FlaggedDiscussion[] }>(`/discussions/courses/${courseId}/flagged`)
+    .then((d) => d.flaggedDiscussions ?? [])
+}
+
+export function moderateDiscussion(
+  discussionId: string,
+  body: { status?: 'active' | 'flagged' | 'hidden'; isPinned?: boolean },
+): Promise<unknown> {
+  return api.patch<unknown>(`/discussions/${discussionId}/moderate`, body)
+}
+
+export function deleteDiscussion(discussionId: string): Promise<unknown> {
+  return api.del<unknown>(`/discussions/${discussionId}`)
+}
+
+/** Posts a reply. When the caller is the course instructor the server marks it as an instructor reply. */
+export function replyToDiscussion(discussionId: string, content: string): Promise<unknown> {
+  return api.post<unknown>(`/discussions/${discussionId}/reply`, { content })
+}

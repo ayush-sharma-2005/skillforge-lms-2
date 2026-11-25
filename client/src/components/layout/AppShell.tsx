@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/Feedback'
@@ -7,6 +7,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { useAuth } from '@/context/AuthContext'
 import { initials, roleLabels } from '@/lib/format'
 import { cn } from '@/lib/cn'
+import { navByRole, type NavItem } from './nav'
 import { Sidebar } from './Sidebar'
 
 const COLLAPSE_KEY = 'sf-sidebar-collapsed'
@@ -19,9 +20,20 @@ function readCollapsed(): boolean {
   }
 }
 
+/** Picks the sidebar item that best matches the URL, so each page gets a useful browser tab title. */
+function titleFor(pathname: string, items: NavItem[]): string {
+  const match = items
+    .filter((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0]
+  return match ? `${match.label} | SkillForge` : 'SkillForge'
+}
+
 export function AppShell() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const mainRef = useRef<HTMLElement>(null)
+  const firstRender = useRef(true)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
@@ -52,6 +64,18 @@ export function AppShell() {
       trigger?.focus()
     }
   }, [drawerOpen])
+
+  // On every page change: update the tab title and move focus to the content,
+  // so screen-reader and keyboard users know the page changed.
+  const role = user?.role
+  useEffect(() => {
+    document.title = titleFor(pathname, role ? navByRole[role] : [])
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    mainRef.current?.focus()
+  }, [pathname, role])
 
   if (!user) return null
 
@@ -131,7 +155,7 @@ export function AppShell() {
           </button>
         </header>
 
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 focus:outline-none sm:px-6 lg:px-8">
+        <main ref={mainRef} id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 focus:outline-none sm:px-6 lg:px-8">
           <Outlet />
         </main>
       </div>

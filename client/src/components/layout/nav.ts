@@ -5,10 +5,13 @@ import {
   Building2,
   ClipboardCheck,
   Compass,
+  FolderOpen,
   LayoutDashboard,
   Library,
   Map,
+  MessageSquareWarning,
   Route,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { UserRole } from '@/types'
@@ -34,6 +37,9 @@ const instructor: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
   { label: 'My Courses', to: '/instructor/courses', icon: Library },
   { label: 'Assignments & Grading', to: '/instructor/assignments', icon: ClipboardCheck },
+  { label: 'Peer Review Setup', to: '/instructor/peer-reviews', icon: Users },
+  { label: 'Content Tools', to: '/instructor/content', icon: FolderOpen },
+  { label: 'Moderation', to: '/instructor/moderation', icon: MessageSquareWarning },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
   { label: 'Learning Paths', to: '/learning-paths', icon: Route },
 ]
