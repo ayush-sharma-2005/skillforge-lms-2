@@ -43,6 +43,11 @@ const ContentToolsPage = lazy(() => import('@/features/instructor/ContentToolsPa
 const PeerReviewSetupPage = lazy(() => import('@/features/instructor/PeerReviewSetupPage').then((m) => ({ default: m.PeerReviewSetupPage })))
 const ModerationPage = lazy(() => import('@/features/instructor/ModerationPage').then((m) => ({ default: m.ModerationPage })))
 
+// Admin
+const AdminDashboardPage = lazy(() => import('@/features/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })))
+const AdminUsersPage = lazy(() => import('@/features/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
+const AdminCoursesPage = lazy(() => import('@/features/admin/AdminCoursesPage').then((m) => ({ default: m.AdminCoursesPage })))
+
 // Org Admin
 const OrgDashboardPage = lazy(() => import('@/features/orgAdmin/OrgDashboardPage').then((m) => ({ default: m.OrgDashboardPage })))
 const OrgDetailPage = lazy(() => import('@/features/orgAdmin/OrgDetailPage').then((m) => ({ default: m.OrgDetailPage })))
@@ -285,7 +290,12 @@ export default function App() {
             />
           </Route>
 
-          {/* Org Admin routes (org_admin + admin only) */}
+          {/* Admin routes (admin only) */}
+          <Route element={<ProtectedRoute roles={['admin']} />}>
+            <Route path="/admin" element={<Suspense fallback={<PageFallback />}><AdminDashboardPage /></Suspense>} />
+            <Route path="/admin/users" element={<Suspense fallback={<PageFallback />}><AdminUsersPage /></Suspense>} />
+            <Route path="/admin/courses" element={<Suspense fallback={<PageFallback />}><AdminCoursesPage /></Suspense>} />
+          </Route>{/* Org Admin routes (org_admin + admin only) */}
           <Route element={<ProtectedRoute roles={['org_admin', 'admin']} />}>
             <Route
               path="/org-admin"

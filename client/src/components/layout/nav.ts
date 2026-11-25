@@ -11,6 +11,7 @@ import {
   Map,
   MessageSquareWarning,
   Route,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -52,6 +53,9 @@ const orgAdmin: NavItem[] = [
 
 const admin: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+  { label: 'Admin Overview', to: '/admin', icon: ShieldCheck },
+  { label: 'Manage Users', to: '/admin/users', icon: Users },
+  { label: 'Manage Courses', to: '/admin/courses', icon: Library },
   { label: 'Instructor Hub', to: '/instructor/dashboard', icon: BarChart3 },
   { label: 'Organizations', to: '/org-admin', icon: Building2 },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
