@@ -87,7 +87,8 @@ describe('MyGuardiansPage', () => {
     renderPage()
 
     // Order in the page: invite form first, then each guardian card.
-    const boxes = await screen.findAllByRole('checkbox', { name: 'Courses' })
+       await waitFor(() => expect(screen.getAllByRole('checkbox', { name: 'Courses' }).length).toBeGreaterThan(1))
+    const boxes = screen.getAllByRole('checkbox', { name: 'Courses' })
     const accepted = boxes[1]
     if (!accepted) throw new Error('Checkbox for the accepted guardian was not found')
     fireEvent.click(accepted)

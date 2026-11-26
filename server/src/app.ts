@@ -27,6 +27,8 @@ import peerReviewRoutes from "./modules/peerReviews/peerReview.routes";
 import certificateRoutes from "./modules/certificates/certificate.routes";
 import guardianRoutes from "./modules/guardians/guardianAccess.routes";
 import organizationRoutes from "./modules/organizations/organization.routes";
+import uploadRoutes from "./modules/uploads/upload.routes";
+import sectionRoutes from "./modules/sections/section.routes";
 
 const app = express();
 
@@ -95,6 +97,8 @@ app.use("/api/peer-reviews", peerReviewRoutes);
 app.use("/api/certificates", certificateRoutes);
 app.use("/api/guardians", guardianRoutes);
 app.use("/api/organizations", organizationRoutes);
+app.use("/api/uploads", uploadRoutes);
+app.use("/api/sections", sectionRoutes);
 
 // Unknown routes
 app.use((_req, res) => {

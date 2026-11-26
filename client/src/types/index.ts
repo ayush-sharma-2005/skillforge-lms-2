@@ -173,6 +173,14 @@ export interface Lesson {
   activeLanguage?: string
 }
 
+/** GET /api/sections/course/:courseId  (a chapter and the ids of the lessons inside it) */
+export interface Section {
+  _id: string
+  title: string
+  order: number
+  lessonIds: string[]
+}
+
 export interface LessonListResponse {
   lessons: Lesson[]
   requestedLanguage: string

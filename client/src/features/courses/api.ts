@@ -10,6 +10,7 @@ import type {
   EnrollResponse,
   Enrollment,
   LessonListResponse,
+  Section,
 } from '@/types'
 
 export interface CatalogFilters {
@@ -76,6 +77,17 @@ export function useCourseLessons(courseId: string | undefined, enabled: boolean,
     enabled: Boolean(courseId) && enabled,
     queryFn: ({ signal }) =>
       api.get<LessonListResponse>(`/lessons/course/${courseId}`, { lang }, signal).then((d) => d.lessons),
+  })
+}
+
+/** Chapters of a course. If this fails, the lesson list simply shows without chapters. */
+export function useCourseSections(courseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['sections', courseId],
+    enabled: Boolean(courseId) && enabled,
+    retry: false,
+    queryFn: ({ signal }) =>
+      api.get<{ sections: Section[] }>(`/sections/course/${courseId}`, undefined, signal).then((d) => d.sections),
   })
 }
 

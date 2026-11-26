@@ -34,6 +34,8 @@ import {
 import { useCourse, useCourseLessons } from '@/features/courses/api'
 import type { Course, CourseLevel, Lesson } from '@/types'
 import type { VersionDiffReport } from './types'
+import { VideoUploadField } from './VideoUploadField'
+import { SectionsPanel } from './SectionsPanel'
 
 export function CourseBuilderPage() {
   const { courseId } = useParams<{ courseId: string }>()
@@ -304,6 +306,8 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
             id: 'lessons',
             label: `Curriculum (${lessons.length})`,
             content: (
+              <>
+              {courseId && <SectionsPanel courseId={courseId} lessons={lessons} />}
               <Card className="mt-4">
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
@@ -386,6 +390,7 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
                   )}
                 </CardContent>
               </Card>
+              </>
             ),
           },
           {
@@ -642,16 +647,11 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
                   className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-foreground focus:border-border-strong focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">Video URL (optional)</label>
-                <input
-                  type="text"
-                  value={newLessonVideoUrl}
-                  onChange={(e) => setNewLessonVideoUrl(e.target.value)}
-                  placeholder="https://example.com/video.mp4"
-                  className="w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-foreground focus:border-border-strong focus:outline-none"
-                />
-              </div>
+              <VideoUploadField
+                value={newLessonVideoUrl}
+                onChange={setNewLessonVideoUrl}
+                onDuration={setNewLessonDuration}
+              />
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1">Duration (Seconds)</label>
                 <input

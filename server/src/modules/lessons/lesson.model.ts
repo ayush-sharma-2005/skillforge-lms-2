@@ -24,6 +24,7 @@ export interface ILessonAccessibility {
 
 export interface ILesson extends Document {
   course: Types.ObjectId;
+  section?: Types.ObjectId;
   title: string;
   description: string;
   videoUrl?: string;
@@ -119,6 +120,10 @@ const lessonSchema = new Schema<ILesson>(
       ref: "Course",
       required: true,
       index: true,
+    },
+    section: {
+      type: Schema.Types.ObjectId,
+      ref: "Section",
     },
     title: {
       type: String,
