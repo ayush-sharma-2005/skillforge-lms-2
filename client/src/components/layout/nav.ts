@@ -7,12 +7,14 @@ import {
   Compass,
   Eye,
   FolderOpen,
+  Heart,
   LayoutDashboard,
   Library,
   Map,
   MessageSquareWarning,
   Route,
   ShieldCheck,
+  User,
   UserPlus,
   Users,
   type LucideIcon,
@@ -29,6 +31,7 @@ export interface NavItem {
 const student: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
   { label: 'My Courses', to: '/my-courses', icon: BookOpen },
+  { label: 'Wishlist', to: '/wishlist', icon: Heart },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
   { label: 'Learning Paths', to: '/learning-paths', icon: Route },
   { label: 'My Paths', to: '/my-paths', icon: Map },
@@ -36,6 +39,7 @@ const student: NavItem[] = [
   { label: 'Certificates', to: '/certificates', icon: Award },
   { label: 'My Guardians', to: '/guardians', icon: UserPlus },
   { label: 'Guardian View', to: '/guardian', icon: Eye },
+  { label: 'Profile & Settings', to: '/profile', icon: User },
 ]
 
 const instructor: NavItem[] = [
@@ -45,14 +49,16 @@ const instructor: NavItem[] = [
   { label: 'Peer Review Setup', to: '/instructor/peer-reviews', icon: Users },
   { label: 'Content Tools', to: '/instructor/content', icon: FolderOpen },
   { label: 'Moderation', to: '/instructor/moderation', icon: MessageSquareWarning },
+  { label: 'Manage Paths', to: '/instructor/learning-paths', icon: Route },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
-  { label: 'Learning Paths', to: '/learning-paths', icon: Route },
+  { label: 'Profile & Settings', to: '/profile', icon: User },
 ]
 
 const orgAdmin: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
   { label: 'Organizations', to: '/org-admin', icon: Building2 },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
+  { label: 'Profile & Settings', to: '/profile', icon: User },
 ]
 
 const admin: NavItem[] = [
@@ -63,6 +69,7 @@ const admin: NavItem[] = [
   { label: 'Instructor Hub', to: '/instructor/dashboard', icon: BarChart3 },
   { label: 'Organizations', to: '/org-admin', icon: Building2 },
   { label: 'Course Catalog', to: '/courses', icon: Compass },
+  { label: 'Profile & Settings', to: '/profile', icon: User },
 ]
 
 export const navByRole: Record<UserRole, NavItem[]> = {

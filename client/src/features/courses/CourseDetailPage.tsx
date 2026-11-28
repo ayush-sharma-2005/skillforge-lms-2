@@ -1,6 +1,21 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Globe, Info, Lock, PlayCircle, User } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Award,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Globe,
+  Infinity as InfinityIcon,
+  Info,
+  Lock,
+  PlayCircle,
+  Share2,
+  Smartphone,
+  User,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { buttonClasses } from '@/components/ui/buttonStyles'
@@ -8,9 +23,13 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { CourseThumb } from '@/components/ui/CourseThumb'
 import { Badge, ErrorState, Progress, Skeleton } from '@/components/ui/Feedback'
 import { Select } from '@/components/ui/Select'
+import { Tabs } from '@/components/ui/Tabs'
 import { useAuth } from '@/context/AuthContext'
 import { LessonList } from '@/features/lessons/LessonList'
 import { lessonHref } from '@/features/lessons/links'
+import { ResourcesList } from '@/features/resources/ResourcesList'
+import { ReviewsSection } from '@/features/reviews/ReviewsSection'
+import { WishlistButton } from '@/features/wishlist/WishlistButton'
 import { ApiError, getErrorMessage } from '@/lib/api'
 import { formatDuration, formatPrice, languageName, levelLabels } from '@/lib/format'
 import type { Lesson } from '@/types'
@@ -189,44 +208,82 @@ export function CourseDetailPage() {
             </section>
           )}
 
-          <section aria-labelledby="curriculum-heading" className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="curriculum-heading" className="text-xl font-semibold tracking-tight text-foreground">
-                Curriculum
-              </h2>
-              {lessons.data && lessons.data.length > 0 && (
-                <p className="text-sm text-muted">
-                  {lessons.data.length} lesson{lessons.data.length === 1 ? '' : 's'} · {formatDuration(totalSeconds)}
-                </p>
-              )}
-            </div>
+          <Tabs
+            label="Course Content & Community"
+            items={[
+              {
+                id: 'curriculum',
+                label: `Curriculum (${lessons.data?.length ?? 0})`,
+                content: (
+                  <div className="space-y-4 pt-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                        Lesson Breakdown
+                      </h2>
+                      {lessons.data && lessons.data.length > 0 && (
+                        <p className="text-sm text-muted">
+                          {lessons.data.length} lesson{lessons.data.length === 1 ? '' : 's'} · {formatDuration(totalSeconds)}
+                        </p>
+                      )}
+                    </div>
 
-            {!canViewLessons ? (
-              <Card className="flex items-center gap-4 p-5">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-tan/25 text-primary" aria-hidden="true">
-                  <Lock className="size-5" />
-                </span>
-                <p className="text-sm text-muted">
-                  The full lesson list is available once you are enrolled. Enroll to see every lesson and start learning.
-                </p>
-              </Card>
-            ) : lessons.isPending ? (
-              <Skeleton className="h-48 rounded-2xl" />
-            ) : lessons.isError ? (
-              <ErrorState message={getErrorMessage(lessons.error)} onRetry={() => void lessons.refetch()} />
-            ) : lessons.data.length === 0 ? (
-              <Card className="p-5 text-sm text-muted">No lessons have been published for this course yet.</Card>
-            ) : (
-              <LessonList courseId={c._id} lessons={lessons.data} completedIds={completedIds} lang={lang} />
-            )}
-          </section>
+                    {!canViewLessons ? (
+                      <Card className="flex items-center gap-4 p-5">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-tan/25 text-primary" aria-hidden="true">
+                          <Lock className="size-5" />
+                        </span>
+                        <p className="text-sm text-muted">
+                          The full lesson list is available once you are enrolled. Enroll to see every lesson and start learning.
+                        </p>
+                      </Card>
+                    ) : lessons.isPending ? (
+                      <Skeleton className="h-48 rounded-2xl" />
+                    ) : lessons.isError ? (
+                      <ErrorState message={getErrorMessage(lessons.error)} onRetry={() => void lessons.refetch()} />
+                    ) : lessons.data.length === 0 ? (
+                      <Card className="p-5 text-sm text-muted">No lessons have been published for this course yet.</Card>
+                    ) : (
+                      <LessonList courseId={c._id} lessons={lessons.data} completedIds={completedIds} lang={lang} />
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: 'resources',
+                label: 'Resources & Downloads',
+                content: (
+                  <div className="space-y-4 pt-4">
+                    <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                      Course Materials
+                    </h2>
+                    <ResourcesList courseId={c._id} canDownload={canViewLessons} />
+                  </div>
+                ),
+              },
+              {
+                id: 'reviews',
+                label: 'Student Reviews',
+                content: (
+                  <div className="space-y-4 pt-4">
+                    <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                      Reviews & Ratings
+                    </h2>
+                    <ReviewsSection courseId={c._id} isEnrolled={isEnrolled} />
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* Sticky enroll panel */}
         <aside className="lg:sticky lg:top-24 lg:self-start" aria-label="Enrollment">
           <Card>
             <CardContent className="space-y-5">
-              <p className="text-3xl font-bold tracking-tight text-foreground">{formatPrice(c.price)}</p>
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-3xl font-bold tracking-tight text-foreground">{formatPrice(c.price)}</p>
+                <WishlistButton courseId={c._id} />
+              </div>
 
               {isEnrolled && progress.data && (
                 <div>
@@ -289,6 +346,47 @@ export function CourseDetailPage() {
                   <dd className="font-medium text-foreground">{languageName(c.language)}</dd>
                 </div>
               </dl>
+
+              {/* Udemy/Coursera Course Inclusions */}
+              <div className="space-y-3 border-t border-border pt-5 text-xs text-foreground">
+                <h4 className="font-bold uppercase tracking-wider text-muted">This course includes:</h4>
+                <ul className="space-y-2.5">
+                  <li className="flex items-center gap-2.5">
+                    <PlayCircle className="size-4 text-primary shrink-0" />
+                    <span>{formatDuration(totalSeconds)} on-demand video</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <FileText className="size-4 text-primary shrink-0" />
+                    <span>Downloadable resources & exercises</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Smartphone className="size-4 text-primary shrink-0" />
+                    <span>Access on mobile, tablet and desktop</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <InfinityIcon className="size-4 text-primary shrink-0" />
+                    <span>Full lifetime access to updates</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Award className="size-4 text-primary shrink-0" />
+                    <span>Verified certificate of completion</span>
+                  </li>
+                </ul>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(window.location.href)
+                      toast.success('Course link copied to clipboard!')
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-muted/60 py-2 font-semibold text-foreground hover:bg-surface-muted transition-colors"
+                  >
+                    <Share2 className="size-4 text-primary" />
+                    Share this course
+                  </button>
+                </div>
+              </div>
 
               {languages.length > 1 && (
                 <div className="border-t border-border pt-5">

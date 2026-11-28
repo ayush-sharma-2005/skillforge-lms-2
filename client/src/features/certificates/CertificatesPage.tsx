@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Award } from 'lucide-react'
+import { Award, Copy, ExternalLink, Share2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { fetchMyCertificates } from '../assignments/api'
 import { getErrorMessage } from '@/lib/api'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -63,18 +64,47 @@ export function CertificatesPage() {
                   {cert.status}
                 </Badge>
               </CardHeader>
-              <CardContent className="mt-auto space-y-2">
+              <CardContent className="mt-auto space-y-3">
                 <CardTitle className="text-base">{cert.courseTitle}</CardTitle>
                 <p className="text-xs text-muted">
                   Issued {new Date(cert.issuedAt).toLocaleDateString()}
                   {cert.expiresAt && ` · Expires ${new Date(cert.expiresAt).toLocaleDateString()}`}
                 </p>
-                <a
-                  href={`/verify/${cert.verificationId}`}
-                  className="text-xs text-primary underline underline-offset-2 hover:text-primary-dark"
-                >
-                  Verify Certificate
-                </a>
+
+                <div className="flex flex-col gap-2 pt-2 border-t border-border">
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href={`/verify/${cert.verificationId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                    >
+                      <ExternalLink className="size-3.5" /> Verify Certificate
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const verifyUrl = `${window.location.origin}/verify/${cert.verificationId}`
+                        void navigator.clipboard.writeText(verifyUrl)
+                        toast.success('Certificate link copied!')
+                      }}
+                      title="Copy link"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs font-medium text-muted hover:bg-surface-muted hover:text-foreground"
+                    >
+                      <Copy className="size-3" /> Copy
+                    </button>
+                  </div>
+
+                  <a
+                    href={`https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(cert.courseTitle)}&organizationName=SkillForge&issueYear=${new Date(cert.issuedAt).getFullYear()}&issueMonth=${new Date(cert.issuedAt).getMonth() + 1}&certUrl=${encodeURIComponent(`${window.location.origin}/verify/${cert.verificationId}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0077B5]/10 px-3 py-1.5 text-xs font-semibold text-[#0077B5] hover:bg-[#0077B5]/20 transition-colors"
+                  >
+                    <Share2 className="size-3.5" /> Add to LinkedIn Profile
+                  </a>
+                </div>
               </CardContent>
             </Card>
           ))}

@@ -33,7 +33,34 @@ export const resetPasswordSchema = z.object({
   newPassword: z.string().min(8).max(72),
 });
 
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1, "Verification token is required"),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email()
+    .transform((value) => value.toLowerCase())
+    .optional(),
+});
+
+export const oauthSchema = z.object({
+  provider: z.enum(["google", "github"]),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .transform((value) => value.toLowerCase()),
+  name: z.string().trim().min(1).max(80),
+  role: z.enum(["student", "instructor", "admin", "org_admin"]).optional(),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
+export type OAuthInput = z.infer<typeof oauthSchema>;

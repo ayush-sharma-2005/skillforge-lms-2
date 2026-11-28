@@ -14,6 +14,8 @@ import { getErrorMessage } from '@/lib/api'
 import { formatDateTime, formatDuration, languageName } from '@/lib/format'
 import { Discussion } from './Discussion'
 import { LessonList } from './LessonList'
+import { LessonNotes } from './LessonNotes'
+import { LessonQuiz } from './LessonQuiz'
 import { lessonHref } from './links'
 import { useLearningHeartbeat } from './useHeartbeat'
 import { VideoPlayer } from './VideoPlayer'
@@ -108,6 +110,16 @@ export function LessonPage() {
       id: 'overview',
       label: 'Overview',
       content: <p className="whitespace-pre-line leading-relaxed text-foreground/90">{lesson.description}</p>,
+    },
+    {
+      id: 'quiz',
+      label: 'Knowledge Check',
+      content: <LessonQuiz lessonTitle={lesson.title} />,
+    },
+    {
+      id: 'notes',
+      label: 'My Notes',
+      content: <LessonNotes courseId={courseId} lessonId={lesson._id} lessonTitle={lesson.title} />,
     },
     ...(lesson.transcript
       ? [

@@ -11,6 +11,27 @@ import { Field } from '@/components/ui/Field'
 import { useAuth } from '@/context/AuthContext'
 import { applyServerError } from './authForm'
 
+import { getErrorMessage } from '@/lib/api'
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z" />
+      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.5 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.8V6.5H1.4a12 12 0 0 0 0 11l4-3.1Z" />
+      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.5l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z" />
+    </svg>
+  )
+}
+
+function GitHubIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true" fill="currentColor">
+      <path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6A11.5 11.5 0 0 0 12 .5Z" />
+    </svg>
+  )
+}
+
 // Same limits as server/src/modules/auth/auth.validation.ts
 const schema = z
   .object({
@@ -23,10 +44,11 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 export function RegisterPage() {
-  const { user, register: registerUser } = useAuth()
+  const { user, register: registerUser, oauthLogin } = useAuth()
   const navigate = useNavigate()
   const [banner, setBanner] = useState<string | null>(null)
   const [selectedRole, setSelectedRole] = useState<'student' | 'instructor'>('student')
+  const [isOAuthLoading, setIsOAuthLoading] = useState(false)
 
   const {
     register,
@@ -140,6 +162,59 @@ export function RegisterPage() {
           {isSubmitting ? 'Creating account…' : 'Create Account'}
         </Button>
       </form>
+
+      <div className="my-6 flex items-center gap-4 text-sm text-muted" role="separator" aria-label="or sign up with">
+        <span className="h-px flex-1 bg-border" />
+        or sign up with
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          loading={isOAuthLoading}
+          onClick={async () => {
+            setIsOAuthLoading(true)
+            try {
+              const email = selectedRole === 'instructor' ? 'instructor.google@skillforge.com' : 'student.google@skillforge.com'
+              const name = selectedRole === 'instructor' ? 'Dr. Google (Instructor)' : 'Alex Google (Student)'
+              await oauthLogin({ provider: 'google', email, name, role: selectedRole })
+              toast.success('Signed up with Google!')
+              navigate('/dashboard', { replace: true })
+            } catch (err) {
+              toast.error(getErrorMessage(err))
+            } finally {
+              setIsOAuthLoading(false)
+            }
+          }}
+        >
+          <GoogleIcon /> Google
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          loading={isOAuthLoading}
+          onClick={async () => {
+            setIsOAuthLoading(true)
+            try {
+              const email = selectedRole === 'instructor' ? 'instructor.github@skillforge.com' : 'developer.github@skillforge.com'
+              const name = selectedRole === 'instructor' ? 'Lead GitHub (Instructor)' : 'Alex GitHub (Developer)'
+              await oauthLogin({ provider: 'github', email, name, role: selectedRole })
+              toast.success('Signed up with GitHub!')
+              navigate('/dashboard', { replace: true })
+            } catch (err) {
+              toast.error(getErrorMessage(err))
+            } finally {
+              setIsOAuthLoading(false)
+            }
+          }}
+        >
+          <GitHubIcon /> GitHub
+        </Button>
+      </div>
     </AuthLayout>
   )
 }

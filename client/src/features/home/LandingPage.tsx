@@ -8,6 +8,12 @@ import {
   ArrowRight,
   ShieldCheck,
   Compass,
+  Code,
+  Cloud,
+  Cpu,
+  Layers,
+  Lock,
+  Star,
 } from 'lucide-react'
 import { Logo } from '@/components/ui/Logo'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -125,6 +131,66 @@ export function LandingPage() {
                 <p className="text-xs text-muted mt-1">Verified Credentials</p>
               </div>
             </div>
+
+            {/* Social Proof Brand Bar */}
+            <div className="mt-16 border-t border-border/80 pt-8 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted mb-6">
+                Trusted by engineering talent from innovative technology teams
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-12 opacity-60 grayscale hover:grayscale-0 hover:opacity-100 transition-all text-sm font-bold tracking-tight text-foreground">
+                <span className="flex items-center gap-1.5"><Code className="size-4 text-primary" /> Google</span>
+                <span className="flex items-center gap-1.5"><Cloud className="size-4 text-primary" /> Amazon AWS</span>
+                <span className="flex items-center gap-1.5"><Layers className="size-4 text-primary" /> Stripe</span>
+                <span className="flex items-center gap-1.5"><Cpu className="size-4 text-primary" /> Netflix</span>
+                <span className="flex items-center gap-1.5"><Lock className="size-4 text-primary" /> Cloudflare</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Featured Course Categories */}
+        <section className="py-16 border-t border-border bg-surface">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                  Explore In-Demand Categories
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Curated curricula designed around what modern engineering teams are hiring for.
+                </p>
+              </div>
+              <Link to="/courses" className="text-sm font-semibold text-primary hover:underline">
+                View all categories →
+              </Link>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { title: 'Full-Stack & Web', icon: Code, desc: 'React, Node.js, Next.js, and TypeScript architectures', count: '32 courses' },
+                { title: 'Cloud & DevOps', icon: Cloud, desc: 'AWS, Docker, Kubernetes, CI/CD and Terraform', count: '24 courses' },
+                { title: 'AI & Data Science', icon: Cpu, desc: 'LLM engineering, Python, PyTorch and vector search', count: '18 courses' },
+                { title: 'Security & Systems', icon: Lock, desc: 'Application security, zero-trust and authentication', count: '15 courses' },
+              ].map((cat) => {
+                const IconComponent = cat.icon
+                return (
+                  <Link
+                    key={cat.title}
+                    to="/courses"
+                    className="group rounded-2xl border border-border bg-background p-5 transition-all hover:border-primary/40 hover:shadow-soft hover:-translate-y-0.5"
+                  >
+                    <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4 group-hover:bg-brand-gradient group-hover:text-on-primary transition-all">
+                      <IconComponent className="size-5" />
+                    </div>
+                    <h3 className="font-bold text-foreground text-base group-hover:text-primary transition-colors">
+                      {cat.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted line-clamp-2 leading-relaxed">{cat.desc}</p>
+                    <span className="mt-3 block text-xs font-semibold text-primary">{cat.count}</span>
+                  </Link>
+                )
+              })}
+            </div>
           </div>
         </section>
 
@@ -238,6 +304,98 @@ export function LandingPage() {
                   className={buttonClasses({ variant: 'secondary', size: 'sm', fullWidth: true })}
                 >
                   <Compass className="size-4" /> Try Verification Tool
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Student Testimonials */}
+        <section className="py-20 bg-surface">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-2xl mx-auto mb-14">
+              <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                Learner Stories & Proven Results
+              </h2>
+              <p className="mt-3 text-muted">
+                Hear how engineers and students achieved their career milestones through guided curricula.
+              </p>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-3">
+              {[
+                {
+                  quote:
+                    'The combination of sequential learning paths and line-by-line peer code reviews gave me the confidence to transition into a Senior Full-Stack role.',
+                  name: 'David Chen',
+                  role: 'Senior Software Engineer at Stripe',
+                  rating: 5,
+                },
+                {
+                  quote:
+                    'Unlike passive tutorial videos, the AI evaluations and interactive knowledge checks ensured I actually retained complex backend architectural concepts.',
+                  name: 'Elena Rostova',
+                  role: 'Backend Developer at Cloudflare',
+                  rating: 5,
+                },
+                {
+                  quote:
+                    'Sharing my cryptographically verified SkillForge certificate directly to my LinkedIn profile caught the eye of my current engineering hiring manager.',
+                  name: 'Marcus Brody',
+                  role: 'Cloud Architect at AWS Partner',
+                  rating: 5,
+                },
+              ].map((t) => (
+                <div
+                  key={t.name}
+                  className="rounded-2xl border border-border bg-background p-6 shadow-soft flex flex-col justify-between"
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-1 text-warning">
+                      {Array.from({ length: t.rating }).map((_, i) => (
+                        <Star key={i} className="size-4 fill-current" />
+                      ))}
+                    </div>
+                    <p className="text-sm text-foreground/90 italic leading-relaxed">
+                      &quot;{t.quote}&quot;
+                    </p>
+                  </div>
+
+                  <div className="pt-6 mt-6 border-t border-border flex items-center gap-3">
+                    <div className="flex size-10 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-on-primary">
+                      {t.name.split(' ').map((n) => n[0]).join('')}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">{t.name}</h4>
+                      <p className="text-xs text-muted">{t.role}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Instructor Invitation Banner */}
+        <section className="py-16 bg-surface-muted/60 border-t border-border">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="rounded-3xl border border-border bg-gradient-to-r from-surface to-surface-muted p-8 sm:p-12 flex flex-col md:flex-row items-center justify-between gap-8 shadow-soft">
+              <div className="space-y-3 max-w-xl text-center md:text-left">
+                <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                  <GraduationCap className="size-4" /> Teach What You Love
+                </div>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-foreground">
+                  Become an Instructor on SkillForge
+                </h3>
+                <p className="text-sm text-muted leading-relaxed">
+                  Join industry leaders publishing courses, assessing student code, and building global learning communities with advanced telemetry and automated AI assistance.
+                </p>
+              </div>
+
+              <div className="shrink-0">
+                <Link to="/register" className={buttonClasses({ size: 'lg' })}>
+                  Start Teaching Today
+                  <ArrowRight className="size-4" />
                 </Link>
               </div>
             </div>

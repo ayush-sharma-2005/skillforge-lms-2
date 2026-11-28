@@ -162,6 +162,15 @@ export function InstructorAssignmentsPage() {
                     View Submissions
                     <ArrowRight className="size-4" />
                   </Link>
+                  {assignment.isPeerReviewEnabled && (
+                    <Link
+                      to="/instructor/peer-reviews"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-muted transition-all"
+                    >
+                      <Users className="size-3.5 text-primary" />
+                      Assign Peer Reviews
+                    </Link>
+                  )}
                 </div>
               </CardContent>
             </Card>

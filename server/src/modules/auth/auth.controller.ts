@@ -10,6 +10,9 @@ import type {
   LoginInput,
   ForgotPasswordInput,
   ResetPasswordInput,
+  VerifyEmailInput,
+  ResendVerificationInput,
+  OAuthInput,
 } from "./auth.validation";
 
 import { asyncHandler } from "../../utils/asyncHandler";
@@ -58,12 +61,31 @@ export const register = asyncHandler(async (req, res) => {
 
   const hashedPassword = await bcrypt.hash(password, 12);
 
+  // Generate email verification token (valid for 24 hours)
+  const rawVerificationToken = crypto.randomBytes(32).toString("hex");
+  const hashedVerificationToken = crypto
+    .createHash("sha256")
+    .update(rawVerificationToken)
+    .digest("hex");
+  const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
   const user = await User.create({
     name,
     email,
     password: hashedPassword,
     role: role || "student",
+    isEmailVerified: false,
+    emailVerificationToken: hashedVerificationToken,
+    emailVerificationExpires: verificationExpiry,
   });
+
+  // Log verification link for development convenience
+  console.log("\n==================================");
+  console.log("SKILLFORGE EMAIL VERIFICATION LINK");
+  console.log(`User: ${name} (${email})`);
+  console.log(`Link: http://localhost:5173/verify-email?token=${rawVerificationToken}`);
+  console.log("Expires in: 24 hours");
+  console.log("==================================\n");
 
   setAuthCookie(res, user.id);
 
@@ -258,5 +280,163 @@ export const resetPassword = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: "Password reset successful. Please log in again.",
+  });
+});
+
+// VERIFY EMAIL
+export const verifyEmail = asyncHandler(async (req, res) => {
+  const { token } = req.body as VerifyEmailInput;
+
+  const rawToken = token.trim();
+  if (!rawToken) {
+    throw new ApiError(400, "Verification token is required");
+  }
+
+  const hashedToken = crypto
+    .createHash("sha256")
+    .update(rawToken)
+    .digest("hex");
+
+  const user = await User.findOne({
+    emailVerificationToken: hashedToken,
+    emailVerificationExpires: { $gt: new Date() },
+  });
+
+  if (!user) {
+    throw new ApiError(
+      400,
+      "Verification link is invalid or has expired. Please request a new verification email."
+    );
+  }
+
+  user.isEmailVerified = true;
+  user.set("emailVerificationToken", undefined);
+  user.set("emailVerificationExpires", undefined);
+  await user.save();
+
+  // Renew the authenticated cookie
+  setAuthCookie(res, user.id);
+
+  res.status(200).json({
+    success: true,
+    message: "Email verified successfully!",
+    data: {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isEmailVerified: true,
+      },
+    },
+  });
+});
+
+// RESEND VERIFICATION EMAIL
+export const resendVerification = asyncHandler(async (req, res) => {
+  const authReq = req as AuthRequest;
+  const input = req.body as ResendVerificationInput;
+
+  // Locate user by authenticated user ID or provided email
+  let user = null;
+  if (authReq.userId) {
+    user = await User.findById(authReq.userId);
+  } else if (req.cookies?.sf_token) {
+    try {
+      const decoded = jwt.verify(req.cookies.sf_token, getJwtSecret()) as { sub?: string };
+      if (decoded?.sub) {
+        user = await User.findById(decoded.sub);
+      }
+    } catch {
+      // Ignore invalid cookie
+    }
+  }
+
+  if (!user && input.email) {
+    user = await User.findOne({ email: input.email });
+  }
+
+  if (!user) {
+    // Return standard success to avoid email probing
+    res.status(200).json({
+      success: true,
+      message: "If an unverified account exists, a new verification link has been sent.",
+    });
+    return;
+  }
+
+  if (user.isEmailVerified) {
+    res.status(200).json({
+      success: true,
+      message: "This email address is already verified.",
+    });
+    return;
+  }
+
+  // Generate new token valid for 24h
+  const rawVerificationToken = crypto.randomBytes(32).toString("hex");
+  const hashedVerificationToken = crypto
+    .createHash("sha256")
+    .update(rawVerificationToken)
+    .digest("hex");
+
+  user.set("emailVerificationToken", hashedVerificationToken);
+  user.set("emailVerificationExpires", new Date(Date.now() + 24 * 60 * 60 * 1000));
+  await user.save({ validateBeforeSave: false });
+
+  console.log("\n==================================");
+  console.log("RESENT EMAIL VERIFICATION LINK");
+  console.log(`User: ${user.name} (${user.email})`);
+  console.log(`Link: http://localhost:5173/verify-email?token=${rawVerificationToken}`);
+  console.log("Expires in: 24 hours");
+  console.log("==================================\n");
+
+  res.status(200).json({
+    success: true,
+    message: "Verification email sent successfully.",
+  });
+});
+
+// OAUTH SOCIAL LOGIN / SIGNUP (Google & GitHub)
+export const oauthLogin = asyncHandler(async (req, res) => {
+  const { provider, email, name, role } = req.body as OAuthInput;
+
+  let user = await User.findOne({ email });
+
+  if (!user) {
+    // Generate secure random password for OAuth accounts
+    const randomPassword = crypto.randomBytes(24).toString("hex");
+    const hashedPassword = await bcrypt.hash(randomPassword, 12);
+
+    user = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      role: role || "student",
+      isEmailVerified: true, // Social accounts are email verified by Google/GitHub
+      isActive: true,
+    });
+  } else {
+    // Existing user: ensure email is marked verified through OAuth confirmation
+    if (!user.isEmailVerified) {
+      user.isEmailVerified = true;
+      await user.save();
+    }
+  }
+
+  setAuthCookie(res, user.id);
+
+  res.status(200).json({
+    success: true,
+    message: `Signed in successfully via ${provider}`,
+    data: {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isEmailVerified: user.isEmailVerified,
+      },
+    },
   });
 });

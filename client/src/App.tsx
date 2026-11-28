@@ -5,6 +5,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { LandingPage } from '@/features/home/LandingPage'
 import { NotFoundPage } from '@/features/home/NotFoundPage'
 import { RoleHome } from '@/features/home/RoleHome'
@@ -30,6 +31,12 @@ const PeerReviewDetailPage = lazy(() => import('@/features/peerReview/PeerReview
 const CertificatesPage = lazy(() => import('@/features/certificates/CertificatesPage').then((m) => ({ default: m.CertificatesPage })))
 const VerifyCertificatePage = lazy(() => import('@/features/certificates/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })))
 
+// Wishlist
+const WishlistPage = lazy(() => import('@/features/wishlist/WishlistPage').then((m) => ({ default: m.WishlistPage })))
+
+// Profile & Account Settings
+const ProfilePage = lazy(() => import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+
 // Instructor
 const InstructorDashboardPage = lazy(() => import('@/features/instructor/InstructorDashboardPage').then((m) => ({ default: m.InstructorDashboardPage })))
 const InstructorCoursesPage = lazy(() => import('@/features/instructor/InstructorCoursesPage').then((m) => ({ default: m.InstructorCoursesPage })))
@@ -42,6 +49,7 @@ const SubmissionReviewDetailPage = lazy(() => import('@/features/instructor/Subm
 const ContentToolsPage = lazy(() => import('@/features/instructor/ContentToolsPage').then((m) => ({ default: m.ContentToolsPage })))
 const PeerReviewSetupPage = lazy(() => import('@/features/instructor/PeerReviewSetupPage').then((m) => ({ default: m.PeerReviewSetupPage })))
 const ModerationPage = lazy(() => import('@/features/instructor/ModerationPage').then((m) => ({ default: m.ModerationPage })))
+const InstructorPathsPage = lazy(() => import('@/features/instructor/InstructorPathsPage').then((m) => ({ default: m.InstructorPathsPage })))
 
 // Admin
 const AdminDashboardPage = lazy(() => import('@/features/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })))
@@ -92,6 +100,7 @@ export default function App() {
       />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route
         path="/verify/:verificationId"
         element={
@@ -110,6 +119,22 @@ export default function App() {
             element={
               <Suspense fallback={<PageFallback />}>
                 <MyCoursesPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/wishlist"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <WishlistPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <ProfilePage />
               </Suspense>
             }
           />
@@ -289,6 +314,14 @@ export default function App() {
               element={
                 <Suspense fallback={<PageFallback />}>
                   <ModerationPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/instructor/learning-paths"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <InstructorPathsPage />
                 </Suspense>
               }
             />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu } from 'lucide-react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Mail, Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/Feedback'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -129,7 +129,11 @@ export function AppShell() {
 
           <ThemeToggle />
 
-          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface py-1.5 pl-1.5 pr-3">
+          <Link
+            to="/profile"
+            title="View profile & account settings"
+            className="flex items-center gap-3 rounded-2xl border border-border bg-surface py-1.5 pl-1.5 pr-3 transition-colors hover:bg-surface-muted hover:border-primary/40 focus:outline-none focus:ring-2 focus:ring-ring"
+          >
             <span
               className="flex size-9 items-center justify-center rounded-xl bg-brand-gradient text-sm font-bold text-on-primary"
               aria-hidden="true"
@@ -142,7 +146,7 @@ export function AppShell() {
                 {roleLabels[user.role] ?? user.role}
               </Badge>
             </span>
-          </div>
+          </Link>
 
           <button
             type="button"
@@ -154,6 +158,25 @@ export function AppShell() {
             <LogOut className="size-5" aria-hidden="true" />
           </button>
         </header>
+
+        {user && user.isEmailVerified === false && (
+          <div className="border-b border-primary/20 bg-primary/10 px-4 py-2.5 text-xs text-foreground sm:px-6 lg:px-8">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mail className="size-4 shrink-0 text-primary" />
+                <span>
+                  Your email address is unverified. Verify your email to ensure uninterrupted access.
+                </span>
+              </div>
+              <Link
+                to="/verify-email"
+                className="font-semibold text-primary underline underline-offset-2 hover:opacity-85"
+              >
+                Verify Email →
+              </Link>
+            </div>
+          </div>
+        )}
 
         <main ref={mainRef} id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 focus:outline-none sm:px-6 lg:px-8">
           <Outlet />

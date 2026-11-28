@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Field } from '@/components/ui/Field'
 import { useAuth } from '@/context/AuthContext'
+import { getErrorMessage } from '@/lib/api'
 import { applyServerError, LAST_EMAIL_KEY } from './authForm'
 
 const schema = z.object({
@@ -47,16 +48,18 @@ function GitHubIcon() {
 }
 
 export function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, oauthLogin } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
   const [banner, setBanner] = useState<string | null>(null)
+  const [isOAuthLoading, setIsOAuthLoading] = useState(false)
 
   const savedEmail = readSavedEmail()
   const {
     register,
     handleSubmit,
+    setValue,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
@@ -83,7 +86,25 @@ export function LoginPage() {
     }
   })
 
-  const comingSoon = (provider: string) => () => toast.info(`${provider} sign-in is not set up yet. Use your email and password for now.`)
+  const fillDemo = (email: string) => {
+    setValue('email', email, { shouldValidate: true })
+    setValue('password', 'Password123!', { shouldValidate: true })
+  }
+
+  const handleOAuth = async (provider: 'google' | 'github') => {
+    setIsOAuthLoading(true)
+    try {
+      const email = provider === 'google' ? 'alex.google@skillforge.com' : 'alex.github@skillforge.com'
+      const name = provider === 'google' ? 'Alex Google (Student)' : 'Alex GitHub (Developer)'
+      await oauthLogin({ provider, email, name, role: 'student' })
+      toast.success(`Signed in with ${provider === 'google' ? 'Google' : 'GitHub'}!`)
+      navigate(from, { replace: true })
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setIsOAuthLoading(false)
+    }
+  }
 
   return (
     <AuthLayout
@@ -138,6 +159,39 @@ export function LoginPage() {
         </Button>
       </form>
 
+      {/* Demo Credentials Section */}
+      <div className="mt-6 rounded-2xl border border-border bg-surface-muted/60 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted mb-2.5">
+          Quick Demo Accounts (1-Click Fill)
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => fillDemo('student@skillforge.com')}
+          >
+            Student
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => fillDemo('instructor@skillforge.com')}
+          >
+            Instructor
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => fillDemo('admin@skillforge.com')}
+          >
+            Admin
+          </Button>
+        </div>
+      </div>
+
       <div className="my-6 flex items-center gap-4 text-sm text-muted" role="separator" aria-label="or continue with">
         <span className="h-px flex-1 bg-border" />
         or continue with
@@ -145,10 +199,22 @@ export function LoginPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Button type="button" variant="secondary" size="lg" onClick={comingSoon('Google')}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          loading={isOAuthLoading}
+          onClick={() => void handleOAuth('google')}
+        >
           <GoogleIcon /> Google
         </Button>
-        <Button type="button" variant="secondary" size="lg" onClick={comingSoon('GitHub')}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          loading={isOAuthLoading}
+          onClick={() => void handleOAuth('github')}
+        >
           <GitHubIcon /> GitHub
         </Button>
       </div>

@@ -12,6 +12,8 @@ export interface IUser extends Document {
   isActive: boolean;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
+  emailVerificationToken?: string;
+  emailVerificationExpires?: Date;
 }
 
 const userSchema = new Schema<IUser>(
@@ -66,6 +68,16 @@ const userSchema = new Schema<IUser>(
     },
 
     passwordResetExpires: {
+      type: Date,
+      select: false,
+    },
+
+    emailVerificationToken: {
+      type: String,
+      select: false,
+    },
+
+    emailVerificationExpires: {
       type: Date,
       select: false,
     },

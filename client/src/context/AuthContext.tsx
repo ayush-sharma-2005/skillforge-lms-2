@@ -9,6 +9,8 @@ interface AuthContextValue {
   loading: boolean
   login: (input: { email: string; password: string }) => Promise<User>
   register: (input: { name: string; email: string; password: string; role?: UserRole }) => Promise<User>
+  oauthLogin: (input: { provider: 'google' | 'github'; email: string; name: string; role?: UserRole }) => Promise<User>
+  refreshUser: () => Promise<User | null>
   logout: () => Promise<void>
 }
 
@@ -54,6 +56,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user
   }, [])
 
+  const oauthLogin = useCallback<AuthContextValue['oauthLogin']>(async (input) => {
+    const data = await api.post<AuthResponse>('/auth/oauth', input)
+    setUser(data.user)
+    return data.user
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const data = await api.get<AuthResponse>('/users/profile')
+      setUser(data.user)
+      return data.user
+    } catch {
+      setUser(null)
+      return null
+    }
+  }, [])
+
   const logout = useCallback<AuthContextValue['logout']>(async () => {
     try {
       await api.post('/auth/logout')
@@ -64,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout }),
-    [user, loading, login, register, logout],
+    () => ({ user, loading, login, register, oauthLogin, refreshUser, logout }),
+    [user, loading, login, register, oauthLogin, refreshUser, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
