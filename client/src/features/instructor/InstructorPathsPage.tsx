@@ -99,13 +99,14 @@ export function InstructorPathsPage() {
 
       return request<{ learningPath: LearningPath }>('/api/learning-paths', {
         method: 'POST',
-        body: JSON.stringify({
+        // request() already JSON-encodes the body; do not stringify it twice.
+        body: {
           title,
           description,
           category,
           level,
           courses: coursesPayload,
-        }),
+        },
       })
     },
     onSuccess: () => {

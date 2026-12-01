@@ -18,10 +18,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Button } from '@/components/ui/Button'
 import { Tabs } from '@/components/ui/Tabs'
+import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import {
   createCourse,
+  fetchOwnCourse,
   updateCourse,
   toggleCoursePublish,
   fetchCourseVersions,
@@ -31,16 +33,21 @@ import {
   deleteLesson,
   toggleLessonPublish,
 } from './api'
-import { useCourse, useCourseLessons } from '@/features/courses/api'
 import type { Course, CourseLevel, Lesson } from '@/types'
 import type { VersionDiffReport } from './types'
 import { VideoUploadField } from './VideoUploadField'
 import { SectionsPanel } from './SectionsPanel'
+import { assignLessonToSection } from './sectionApi'
+import { useCourseLessons, useCourseSections } from '@/features/courses/api'
 
 export function CourseBuilderPage() {
   const { courseId } = useParams<{ courseId: string }>()
   const isEditing = Boolean(courseId && courseId !== 'new')
-  const { data: course, isLoading } = useCourse(isEditing ? courseId : undefined)
+  const { data: course, isLoading } = useQuery({
+    queryKey: ['instructor', 'own-course', courseId],
+    queryFn: () => fetchOwnCourse(courseId as string),
+    enabled: isEditing,
+  })
 
   if (isEditing && isLoading) {
     return (
@@ -71,6 +78,7 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
 
   // Lesson modal state
   const [showLessonModal, setShowLessonModal] = useState(false)
+  const [lessonSectionId, setLessonSectionId] = useState<string | null>(null)
   const [newLessonTitle, setNewLessonTitle] = useState('')
   const [newLessonDesc, setNewLessonDesc] = useState('')
   const [newLessonDuration, setNewLessonDuration] = useState(600)
@@ -97,6 +105,14 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
 
   const versions = versionsData?.versions ?? []
 
+  const { data: sections = [] } = useCourseSections(isEditing ? courseId : undefined)
+  const lessonSectionTitle = sections.find((sec) => sec._id === lessonSectionId)?.title
+
+  const openAddLesson = (sectionId: string | null = null) => {
+    setLessonSectionId(sectionId)
+    setShowLessonModal(true)
+  }
+
   // Mutations
   const saveCourseMutation = useMutation({
     mutationFn: async () => {
@@ -120,9 +136,12 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
       setSavedSuccess(true)
       setTimeout(() => setSavedSuccess(false), 3000)
       if (!isEditing) {
-        navigate(`/instructor/courses/${res.course._id}/builder`, { replace: true })
+        const newCourseId = res.course._id
+        queryClient.invalidateQueries({ queryKey: ['instructor', 'dashboard'] })
+        toast.success('Course created successfully')
+        navigate(`/instructor/courses/${newCourseId}/builder`, { replace: true })
       } else {
-        queryClient.invalidateQueries({ queryKey: ['courses', 'detail', courseId] })
+        queryClient.invalidateQueries({ queryKey: ['instructor', 'own-course', courseId] })
       }
     },
   })
@@ -132,9 +151,13 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
       if (!courseId) throw new Error('No course ID')
       return toggleCoursePublish(courseId)
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses', 'detail', courseId] })
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['instructor', 'own-course', courseId] })
+      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['instructor', 'dashboard'] })
+      toast.success(res.course.isPublished ? 'Course published. It is now in the catalog.' : 'Course unpublished. It is now a draft.')
     },
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const addLessonMutation = useMutation({
@@ -145,17 +168,29 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
         description: newLessonDesc,
         duration: Number(newLessonDuration),
         videoUrl: newLessonVideoUrl || undefined,
-        order: lessons.length + 1,
+        order: Math.max(0, ...lessons.map((l) => l.order ?? 0)) + 1,
         isPublished: true,
       })
     },
-    onSuccess: () => {
+    onSuccess: async (res) => {
+      // Put the new lesson inside the chosen chapter (if any)
+      if (lessonSectionId) {
+        try {
+          await assignLessonToSection(res.lesson._id, lessonSectionId)
+        } catch (error) {
+          toast.error(`Lesson added, but it could not be put in the chapter: ${getErrorMessage(error)}`)
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['sections', courseId] })
+      toast.success('Lesson added')
       setShowLessonModal(false)
+      setLessonSectionId(null)
       setNewLessonTitle('')
       setNewLessonDesc('')
       setNewLessonVideoUrl('')
       queryClient.invalidateQueries({ queryKey: ['lessons', courseId] })
     },
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const deleteLessonMutation = useMutation({
@@ -307,14 +342,14 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
             label: `Curriculum (${lessons.length})`,
             content: (
               <>
-              {courseId && <SectionsPanel courseId={courseId} lessons={lessons} />}
+              {courseId && <SectionsPanel courseId={courseId} lessons={lessons} onAddLesson={openAddLesson} />}
               <Card className="mt-4">
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
                     <CardTitle>Course Lessons</CardTitle>
                     <p className="text-sm text-muted">Manage sequenced lessons in this course</p>
                   </div>
-                  <Button size="sm" onClick={() => setShowLessonModal(true)}>
+                  <Button size="sm" onClick={() => openAddLesson(null)}>
                     <Plus className="size-4" /> Add Lesson
                   </Button>
                 </CardHeader>
@@ -332,7 +367,7 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
                       title="No lessons created yet"
                       description="Add your first video lesson or reading assignment."
                       action={
-                        <Button size="sm" onClick={() => setShowLessonModal(true)}>
+                        <Button size="sm" onClick={() => openAddLesson(null)}>
                           <Plus className="size-4" /> Add Lesson
                         </Button>
                       }
@@ -604,12 +639,17 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
             </span>
           )}
           {isEditing && (
+            <Badge tone={initialCourse?.isPublished ? 'success' : 'warning'}>
+              {initialCourse?.isPublished ? 'Published' : 'Draft'}
+            </Badge>
+          )}
+          {isEditing && (
             <Button
               variant="secondary"
               onClick={() => togglePublishMutation.mutate()}
               disabled={togglePublishMutation.isPending}
             >
-              Toggle Publish Status
+              {togglePublishMutation.isPending ? 'Updating…' : initialCourse?.isPublished ? 'Unpublish Course' : 'Publish Course'}
             </Button>
           )}
           <Button
@@ -635,6 +675,7 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
           <Card className="w-full max-w-lg shadow-float">
             <CardHeader>
               <CardTitle>Add New Lesson</CardTitle>
+              {lessonSectionTitle && <p className="text-sm text-muted">Chapter: {lessonSectionTitle}</p>}
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -672,7 +713,7 @@ function CourseBuilderForm({ initialCourse, courseId }: { initialCourse?: Course
                 />
               </div>
               <div className="flex justify-end gap-3 pt-2">
-                <Button variant="secondary" onClick={() => setShowLessonModal(false)}>
+                <Button variant="secondary" onClick={() => { setShowLessonModal(false); setLessonSectionId(null) }}>
                   Cancel
                 </Button>
                 <Button

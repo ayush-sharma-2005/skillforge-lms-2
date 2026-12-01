@@ -13,6 +13,8 @@ import { assignLessonToSection, createSection, deleteSection, renameSection, reo
 interface Props {
   courseId: string
   lessons: Lesson[]
+  /** Open the "Add lesson" dialog. sectionId = chapter to put the new lesson in (null = no chapter). */
+  onAddLesson: (sectionId: string | null) => void
 }
 
 function SectionRow({
@@ -23,6 +25,7 @@ function SectionRow({
   onRename,
   onMove,
   onDelete,
+  children,
 }: {
   section: Section
   index: number
@@ -31,12 +34,14 @@ function SectionRow({
   onRename: (title: string) => void
   onMove: (direction: -1 | 1) => void
   onDelete: () => void
+  children?: React.ReactNode
 }) {
   const [title, setTitle] = useState(section.title)
   const changed = title.trim() !== section.title && title.trim().length >= 2
 
   return (
-    <li className="flex flex-wrap items-center gap-2 p-3">
+    <li className="p-3">
+      <div className="flex flex-wrap items-center gap-2">
       <span className="flex size-7 items-center justify-center rounded-lg bg-surface-muted text-xs font-bold text-foreground">{index + 1}</span>
       <input
         aria-label={`Chapter ${index + 1} title`}
@@ -57,12 +62,14 @@ function SectionRow({
       <Button size="sm" variant="ghost" aria-label={`Delete chapter ${index + 1}`} disabled={busy} onClick={onDelete}>
         <Trash2 className="size-4 text-danger" aria-hidden="true" />
       </Button>
+      </div>
+      {children}
     </li>
   )
 }
 
 /** Instructor tool: create chapters, rename / reorder / delete them, and put lessons inside them. */
-export function SectionsPanel({ courseId, lessons }: Props) {
+export function SectionsPanel({ courseId, lessons, onAddLesson }: Props) {
   const queryClient = useQueryClient()
   const { data: sections = [] } = useCourseSections(courseId)
   const [newTitle, setNewTitle] = useState('')
@@ -124,6 +131,41 @@ export function SectionsPanel({ courseId, lessons }: Props) {
     reorder.mutate(ids)
   }
 
+  const lessonsIn = (sectionId: string) => {
+    const ids = sorted.find((s) => s._id === sectionId)?.lessonIds ?? []
+    return lessons.filter((l) => ids.includes(l._id))
+  }
+  const unassigned = lessons.filter((l) => !sorted.some((s) => s.lessonIds.includes(l._id)))
+
+  const renderLessons = (list: Lesson[]) =>
+    list.length === 0 ? (
+      <p className="mt-2 pl-9 text-sm text-muted">No lessons here yet.</p>
+    ) : (
+      <ul className="mt-2 divide-y divide-border rounded-xl border border-border sm:ml-9">
+        {list.map((lesson) => (
+          <li key={lesson._id} className="flex flex-wrap items-center justify-between gap-3 p-2.5">
+            <span className="min-w-0 flex-1 text-sm text-foreground">{lesson.title}</span>
+            <div className="w-full sm:w-56">
+              <Select
+                label={`Chapter for ${lesson.title}`}
+                hideLabel
+                value={chapterOf(lesson._id)}
+                disabled={busy}
+                onChange={(e) => assign.mutate({ lessonId: lesson._id, sectionId: e.target.value || null })}
+              >
+                <option value="">No chapter</option>
+                {sorted.map((s) => (
+                  <option key={s._id} value={s._id}>
+                    {s.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+
   const chapterOf = (lessonId: string) => sorted.find((s) => s.lessonIds.includes(lessonId))?._id ?? ''
 
   return (
@@ -175,36 +217,21 @@ export function SectionsPanel({ courseId, lessons }: Props) {
                   onDelete={() => {
                     if (window.confirm(`Delete the chapter "${section.title}"? Its lessons will not be deleted.`)) remove.mutate(section._id)
                   }}
-                />
+                >
+                  {renderLessons(lessonsIn(section._id))}
+                  <div className="mt-2 sm:ml-9">
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAddLesson(section._id)}>
+                      <Plus className="size-4" aria-hidden="true" /> Add lesson to this chapter
+                    </Button>
+                  </div>
+                </SectionRow>
               ))}
             </ul>
 
-            {lessons.length > 0 && (
+            {unassigned.length > 0 && (
               <div>
-                <h4 className="mb-2 text-sm font-semibold text-foreground">Put lessons into chapters</h4>
-                <ul className="divide-y divide-border rounded-xl border border-border">
-                  {lessons.map((lesson) => (
-                    <li key={lesson._id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                      <span className="min-w-0 flex-1 text-sm text-foreground">{lesson.title}</span>
-                      <div className="w-full sm:w-64">
-                        <Select
-                          label={`Chapter for ${lesson.title}`}
-                          hideLabel
-                          value={chapterOf(lesson._id)}
-                          disabled={busy}
-                          onChange={(e) => assign.mutate({ lessonId: lesson._id, sectionId: e.target.value || null })}
-                        >
-                          <option value="">No chapter</option>
-                          {sorted.map((s) => (
-                            <option key={s._id} value={s._id}>
-                              {s.title}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <h4 className="mb-2 text-sm font-semibold text-foreground">Lessons not in any chapter</h4>
+                {renderLessons(unassigned)}
               </div>
             )}
           </>

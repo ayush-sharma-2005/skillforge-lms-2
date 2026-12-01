@@ -69,6 +69,7 @@ export const createLesson = async (
       videoUrl,
       duration,
       order,
+      isPublished,
       dripType = "none",
       unlockDate,
       unlockAfterDays,
@@ -117,13 +118,25 @@ export const createLesson = async (
       return;
     }
 
+    // If the requested order is already taken, put the new lesson at the end
+    // instead of failing (the client may not know about unpublished lessons).
+    let finalOrder = order;
+    const orderTaken = await Lesson.exists({ course: courseObjectId, order });
+    if (orderTaken) {
+      const last = await Lesson.findOne({ course: courseObjectId })
+        .sort({ order: -1 })
+        .select("order");
+      finalOrder = (last?.order ?? 0) + 1;
+    }
+
     const lesson = new Lesson({
       course: courseObjectId,
       title,
       description,
       videoUrl,
       duration,
-      order,
+      order: finalOrder,
+      ...(typeof isPublished === "boolean" ? { isPublished } : {}),
       dripType,
       unlockDate: unlockDate ? new Date(unlockDate) : undefined,
       unlockAfterDays,
@@ -177,17 +190,19 @@ export const getCourseLessons = async (
 
     const course = await Course.findById(courseId);
 
-    if (!course || !course.isPublished) {
+    const isInstructorOrAdmin =
+      Boolean(userId) &&
+      Boolean(course) &&
+      (course?.instructor.toString() === userId || req.userRole === "admin");
+
+    // Drafts are visible to the course owner / admin only
+    if (!course || (!course.isPublished && !isInstructorOrAdmin)) {
       res.status(404).json({
         success: false,
         message: "Published course not found",
       });
       return;
     }
-
-    const isInstructorOrAdmin =
-      Boolean(userId) &&
-      (course.instructor.toString() === userId || req.userRole === "admin");
 
     let enrollmentDoc: InstanceType<typeof Enrollment> | null = null;
 

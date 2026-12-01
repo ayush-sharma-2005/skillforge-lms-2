@@ -7,13 +7,13 @@ import { Card } from '@/components/ui/Card'
 import { CourseThumb } from '@/components/ui/CourseThumb'
 import { FilterBar, type FilterChip } from '@/components/ui/FilterBar'
 import { Pagination } from '@/components/ui/Pagination'
-import { SearchInput } from '@/components/ui/SearchInput'
+import { SearchInput, type SearchSuggestion } from '@/components/ui/SearchInput'
 import { Select } from '@/components/ui/Select'
 import { useDebouncedValue } from '@/hooks'
 import { getErrorMessage } from '@/lib/api'
 import { formatPrice, levelLabels } from '@/lib/format'
 import type { Course, CourseLevel, CourseSort } from '@/types'
-import { useCategories, useCourses, useMyEnrollments, type CatalogFilters } from './api'
+import { useCatalogIndex, useCategories, useCourses, useMyEnrollments, type CatalogFilters } from './api'
 
 const LEVELS: CourseLevel[] = ['beginner', 'intermediate', 'advanced']
 const SORTS: Array<{ value: CourseSort; label: string }> = [
@@ -108,6 +108,32 @@ export function CatalogPage() {
   }, [debouncedSearch])
 
   const courses = useCourses(filters)
+  const catalogIndex = useCatalogIndex()
+
+  // Suggestions while typing: matching course titles first, then matching categories.
+  const suggestions = useMemo<SearchSuggestion[]>(() => {
+    const text = searchText.trim().toLowerCase()
+    if (!text) return []
+    const index = catalogIndex.data ?? []
+    const titles = index
+      .filter((c) => c.title.toLowerCase().includes(text) && c.title.toLowerCase() !== text)
+      .slice(0, 5)
+      .map((c) => ({ id: `course-${c.id}`, label: c.title, hint: 'Course' }))
+    const cats = [...new Set(index.map((c) => c.category))]
+      .filter((c) => c.toLowerCase().includes(text))
+      .slice(0, 3)
+      .map((c) => ({ id: `category-${c}`, label: c, hint: 'Category' }))
+    return [...titles, ...cats]
+  }, [searchText, catalogIndex.data])
+
+  const onSuggestionSelect = (suggestion: SearchSuggestion) => {
+    if (suggestion.id.startsWith('category-')) {
+      setSearchText('')
+      update({ q: '', category: suggestion.label })
+    } else {
+      setSearchText(suggestion.label)
+    }
+  }
   const categories = useCategories()
   const enrollments = useMyEnrollments()
 
@@ -147,6 +173,8 @@ export function CatalogPage() {
           value={searchText}
           onChange={setSearchText}
           placeholder="Search by title or topic"
+          suggestions={suggestions}
+          onSuggestionSelect={onSuggestionSelect}
           className="sm:col-span-2 lg:col-span-1"
         />
 

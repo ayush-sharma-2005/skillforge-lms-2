@@ -115,15 +115,21 @@ export const getMyWishlist = async (
       .sort({ createdAt: -1 })
       .lean();
 
-    const courses = wishlist
-      .filter((item) => item.course !== null)
-      .map((item) => item.course);
+       const items = wishlist.filter((item) => item.course !== null);
+    const courses = items.map((item) => item.course);
 
     res.status(200).json({
       success: true,
       message: "Wishlist fetched successfully",
       data: {
-        total: courses.length,
+        total: items.length,
+        // Shape the frontend uses: one entry per saved course.
+        wishlist: items.map((item) => ({
+          _id: item._id,
+          course: item.course,
+          addedAt: item.createdAt,
+        })),
+        // Kept for backward compatibility.
         courses,
       },
     });

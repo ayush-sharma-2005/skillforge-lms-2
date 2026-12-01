@@ -113,6 +113,12 @@ export function fetchMyCourses(): Promise<{ courses: InstructorCourse[] }> {
   return api.get<{ courses: InstructorCourse[] }>('/courses/my-courses')
 }
 
+/** Owner's own course (drafts included). The public GET /courses/:id only returns published courses. */
+export async function fetchOwnCourse(courseId: string): Promise<Course | null> {
+  const res = await api.get<{ courses: Course[] }>('/courses/my-courses')
+  return res.courses.find((c) => c._id === courseId) ?? null
+}
+
 export interface CreateCourseInput {
   title: string
   description: string

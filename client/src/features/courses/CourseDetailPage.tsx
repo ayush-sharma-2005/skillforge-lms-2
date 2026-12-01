@@ -33,7 +33,7 @@ import { WishlistButton } from '@/features/wishlist/WishlistButton'
 import { ApiError, getErrorMessage } from '@/lib/api'
 import { formatDuration, formatPrice, languageName, levelLabels } from '@/lib/format'
 import type { Lesson } from '@/types'
-import { useCourse, useCourseLessons, useCourseProgress, useEnroll, useMyEnrollments } from './api'
+import { useCourse, useCourseLessons, useCourseProgress, useEnroll, useMyEnrollments, usePayForCourse } from './api'
 
 /** First lesson that is open and not finished, else the first open lesson. */
 function pickNextLesson(lessons: Lesson[], completed: ReadonlySet<string>): Lesson | undefined {
@@ -73,6 +73,7 @@ export function CourseDetailPage() {
   const lessons = useCourseLessons(courseId, canViewLessons, lang ?? undefined)
   const progress = useCourseProgress(courseId, isEnrolled)
   const enroll = useEnroll(courseId ?? '')
+  const pay = usePayForCourse(courseId ?? '', { name: user?.name, email: user?.email }, course.data?.title)
 
   // Paid courses create a pending enrollment; remember it so we can explain what is happening.
   const [awaitingPayment, setAwaitingPayment] = useState(false)
@@ -102,24 +103,36 @@ export function CourseDetailPage() {
 
   const c = course.data
 
+  const startPayment = async () => {
+    setEnrollError(null)
+    try {
+      const outcome = await pay.mutateAsync()
+      if (outcome === 'paid') {
+        setAwaitingPayment(false)
+        toast.success('Payment successful. You are enrolled. Happy learning!')
+      }
+    } catch (error) {
+      setEnrollError(getErrorMessage(error))
+    }
+  }
+
   const onEnroll = async () => {
     setEnrollError(null)
     try {
       const result = await enroll.mutateAsync()
       if (result.enrollment.status === 'active') {
         toast.success('You are enrolled. Happy learning!')
-      } else {
-        setAwaitingPayment(true)
-        toast.info('Enrollment created. Payment is required before you can start.')
+        return
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        setAwaitingPayment(true)
-        setEnrollError('You already have an enrollment record for this course. If it is waiting for payment, it will unlock once payment is complete.')
-      } else {
+      // 409 means an enrollment record already exists (e.g. an earlier unpaid attempt): just pay for it.
+      if (!(error instanceof ApiError && error.status === 409)) {
         setEnrollError(getErrorMessage(error))
+        return
       }
     }
+    setAwaitingPayment(true)
+    await startPayment()
   }
 
   const continueHref = courseId && nextLesson ? lessonHref(courseId, nextLesson._id, lang) : null
@@ -315,12 +328,17 @@ export function CourseDetailPage() {
                   </Button>
                 )
               ) : awaitingPayment ? (
-                <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="status">
-                  <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  Your enrollment is waiting for payment. Online payment is not available in the app yet.
-                </p>
+                <div className="space-y-3">
+                  <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="status">
+                    <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    Your enrollment is waiting for payment. Complete the payment to unlock the course.
+                  </p>
+                  <Button size="lg" fullWidth loading={pay.isPending} onClick={() => void startPayment()}>
+                    {`Pay ${formatPrice(c.price)}`}
+                  </Button>
+                </div>
               ) : (
-                <Button size="lg" fullWidth loading={enroll.isPending} onClick={() => void onEnroll()}>
+                <Button size="lg" fullWidth loading={enroll.isPending || pay.isPending} onClick={() => void onEnroll()}>
                   {c.price > 0 ? `Enroll for ${formatPrice(c.price)}` : 'Enroll for free'}
                 </Button>
               )}

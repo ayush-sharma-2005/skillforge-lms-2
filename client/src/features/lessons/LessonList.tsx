@@ -80,7 +80,7 @@ export function LessonList({ courseId, lessons, completedIds, activeLessonId, la
                         {body}
                       </div>
                     ) : (
-                      <Link to={lessonHref(courseId, lesson._id, lang)} aria-current={active ? 'page' : undefined} className={cn(rowClass, 'hover:bg-surface-muted')}>
+                      <Link to={lessonHref(courseId, lesson._id, lang)} state={{ autoplay: true }} aria-current={active ? 'page' : undefined} className={cn(rowClass, 'hover:bg-surface-muted')}>
                         {body}
                       </Link>
                     )}

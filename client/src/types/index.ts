@@ -123,6 +123,8 @@ export interface Course {
   prerequisites: PrerequisiteRef[]
   createdAt: string
   activeLanguage?: string
+  /** Only the course owner sees drafts, so this is set on instructor views. */
+  isPublished?: boolean
 }
 
 export interface CourseListResponse {
@@ -148,6 +150,17 @@ export interface Enrollment {
 export interface EnrollResponse {
   enrollment: { _id: string; status: string; paymentStatus: string }
 }
+
+export type PaymentOrder =
+  | { mode: 'demo'; amount: number }
+  | {
+      mode: 'razorpay'
+      orderId: string
+      /** In the smallest currency unit (paise for INR). */
+      amount: number
+      currency: string
+      keyId: string
+    }
 
 export interface LessonCaption {
   language: string

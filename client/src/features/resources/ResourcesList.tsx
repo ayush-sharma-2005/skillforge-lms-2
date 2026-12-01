@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FileText, Download, FileCode, FileArchive, Paperclip } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, Skeleton } from '@/components/ui/Feedback'
+import { toast } from 'sonner'
+import { getErrorMessage } from '@/lib/api'
 import { fetchCourseResources, downloadResource, type CourseResource } from './api'
 
 interface ResourcesListProps {
@@ -31,6 +34,19 @@ export function ResourcesList({ courseId, canDownload }: ResourcesListProps) {
     queryFn: () => fetchCourseResources(courseId),
     enabled: Boolean(courseId),
   })
+
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+
+  const onDownload = async (resourceId: string) => {
+    setDownloadingId(resourceId)
+    try {
+      await downloadResource(resourceId)
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not download this file'))
+    } finally {
+      setDownloadingId(null)
+    }
+  }
 
   const resources = data?.resources ?? []
 
@@ -77,7 +93,8 @@ export function ResourcesList({ courseId, canDownload }: ResourcesListProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void downloadResource(res._id)}
+                loading={downloadingId === res._id}
+                onClick={() => void onDownload(res._id)}
               >
                 <Download className="size-4" /> Download
               </Button>

@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -39,6 +39,14 @@ export function LessonPage() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const lang = params.get('lang')
+
+  // Clicking a lesson in "Course content" sends { autoplay: true }: scroll to the video and start it.
+  const location = useLocation()
+  const autoplay = Boolean((location.state as { autoplay?: boolean } | null)?.autoplay)
+  const videoRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (autoplay) videoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [autoplay, location.key])
 
   const course = useCourse(courseId, lang ?? undefined)
   const lessons = useCourseLessons(courseId, true, lang ?? undefined)
@@ -181,7 +189,14 @@ export function LessonPage() {
             </Card>
           ) : (
             <>
-              <VideoPlayer key={`${lesson._id}-video`} lesson={lesson} onActivity={markActive} />
+              <div ref={videoRef} className="scroll-mt-20">
+                <VideoPlayer
+                  key={`${lesson._id}-${autoplay ? location.key : 'video'}`}
+                  lesson={lesson}
+                  onActivity={markActive}
+                  autoPlay={autoplay}
+                />
+              </div>
 
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { openCheckout } from '@/lib/razorpay'
 import type {
   CompleteLessonResponse,
   CourseListResponse,
@@ -9,6 +10,7 @@ import type {
   CourseSort,
   EnrollResponse,
   Enrollment,
+  PaymentOrder,
   LessonListResponse,
   Section,
 } from '@/types'
@@ -52,6 +54,18 @@ export function useCategories() {
     queryFn: async ({ signal }) => {
       const data = await api.get<CourseListResponse>('/courses', { limit: 100 }, signal)
       return [...new Set(data.courses.map((c) => c.category))].sort((a, b) => a.localeCompare(b))
+    },
+  })
+}
+
+/** Titles and categories of the published courses, used for search suggestions. */
+export function useCatalogIndex() {
+  return useQuery({
+    queryKey: ['courses', 'index'],
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const data = await api.get<CourseListResponse>('/courses', { limit: 100 }, signal)
+      return data.courses.map((c) => ({ id: c._id, title: c.title, category: c.category }))
     },
   })
 }
@@ -122,6 +136,54 @@ export function useCompleteLesson(courseId: string, lessonId: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['progress', courseId] }),
         queryClient.invalidateQueries({ queryKey: ['student'] }),
+      ])
+    },
+  })
+}
+
+export type PaymentOutcome = 'paid' | 'dismissed'
+
+/** Creates a Razorpay order, opens the popup, then asks the server to verify the payment. */
+export function usePayForCourse(courseId: string, customer?: { name?: string; email?: string }, courseTitle?: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (): Promise<PaymentOutcome> => {
+      const order = await api.post<PaymentOrder>(`/enrollments/${courseId}/payment/order`)
+
+      // Demo mode (server has PAYMENT_MODE=demo): no Razorpay, just simulate the payment.
+      if (order.mode === 'demo') {
+        const ok = window.confirm(
+          `DEMO MODE: no real money will be charged.\n\nSimulate a successful payment of ${order.amount}?`,
+        )
+        if (!ok) return 'dismissed'
+        await api.post(`/enrollments/${courseId}/payment/demo`)
+        return 'paid'
+      }
+
+      const result = await openCheckout({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        order_id: order.orderId,
+        name: 'SkillForge LMS',
+        description: courseTitle,
+        prefill: customer,
+        theme: { color: '#4E3B2E' },
+      })
+
+      if (result.status === 'dismissed') return 'dismissed'
+      if (result.status === 'failed') throw new Error(result.message)
+
+      await api.post(`/enrollments/${courseId}/payment/verify`, result.response)
+      return 'paid'
+    },
+    onSuccess: async (outcome) => {
+      if (outcome !== 'paid') return
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['enrollments'] }),
+        queryClient.invalidateQueries({ queryKey: ['student'] }),
+        queryClient.invalidateQueries({ queryKey: ['lessons', courseId] }),
+        queryClient.invalidateQueries({ queryKey: ['progress', courseId] }),
       ])
     },
   })

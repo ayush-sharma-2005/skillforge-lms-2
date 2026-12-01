@@ -98,3 +98,17 @@ npm run typecheck
 
 ## 📄 License
 ISC License
+
+
+## Payments (Razorpay)
+
+Paid courses are unlocked through Razorpay Checkout.
+
+1. Create a Razorpay account and copy your **test** keys from Dashboard > Account & Settings > API Keys.
+2. Copy `server/.env.example` to `server/.env` and fill in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. (Recommended) In Dashboard > Webhooks add `https://<your-domain>/api/payments/razorpay/webhook`, enable `payment.captured` and `order.paid`, and put the secret you chose in `RAZORPAY_WEBHOOK_SECRET`. This unlocks the course even if the student closes the tab right after paying. Use a tunnel such as ngrok to test it locally.
+4. Restart the server. On a paid course page, "Enroll for Rs X" now opens the Razorpay popup.
+
+Test card (test mode): `4111 1111 1111 1111`, any future expiry, any CVV. Test UPI: `success@razorpay`.
+
+Flow: `POST /api/enrollments/:courseId` (creates pending enrollment) -> `POST /api/enrollments/:courseId/payment/order` -> Razorpay popup -> `POST /api/enrollments/:courseId/payment/verify` (checks the signature, marks the enrollment `paid` / `active`). The webhook `POST /api/payments/razorpay/webhook` does the same unlock as a backup. Run `npm run test:payments` in `server/` for the logic tests (no database needed).

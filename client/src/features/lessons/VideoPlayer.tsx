@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Headphones, VideoOff } from 'lucide-react'
 import type { Lesson } from '@/types'
-import { isHttpUrl, toEmbedUrl } from './video'
+import { isHttpUrl, toEmbedUrl, withAutoplay } from './video'
 
 interface VideoPlayerProps {
   lesson: Lesson
   onActivity: () => void
+  /** Start playing as soon as the player loads (used when the learner clicks a lesson). */
+  autoPlay?: boolean
 }
 
-export function VideoPlayer({ lesson, onActivity }: VideoPlayerProps) {
+export function VideoPlayer({ lesson, onActivity, autoPlay = false }: VideoPlayerProps) {
   // Caption tracks need CORS. If the video host does not allow it, retry once without captions.
   const [withoutCaptions, setWithoutCaptions] = useState(false)
   const { videoUrl, captions } = lesson
@@ -20,12 +22,12 @@ export function VideoPlayer({ lesson, onActivity }: VideoPlayerProps) {
     player = (
       <iframe
         title={`Video: ${lesson.title}`}
-        src={embed}
+        src={autoPlay ? withAutoplay(embed) : embed}
         className="size-full"
-        allow="accelerometer; encrypted-media; picture-in-picture; fullscreen"
+        allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
-        loading="lazy"
+        loading={autoPlay ? 'eager' : 'lazy'}
       />
     )
   } else if (videoUrl && isHttpUrl(videoUrl)) {
@@ -35,7 +37,8 @@ export function VideoPlayer({ lesson, onActivity }: VideoPlayerProps) {
         key={useCaptions ? 'with-captions' : 'plain'}
         src={videoUrl}
         controls
-        preload="metadata"
+        autoPlay={autoPlay}
+        preload={autoPlay ? 'auto' : 'metadata'}
         playsInline
         crossOrigin={useCaptions ? 'anonymous' : undefined}
         onPlay={onActivity}

@@ -11,6 +11,7 @@ status: EnrollmentStatus;
 paymentStatus: PaymentStatus;
 amount: number;
 paymentId?: string;
+razorpayOrderId?: string;
 enrolledAt?: Date;
 }
 
@@ -45,6 +46,11 @@ min: 0,
 paymentId: {
 type: String,
 trim: true,
+},
+razorpayOrderId: {
+type: String,
+trim: true,
+index: true,
 },
 enrolledAt: {
 type: Date,

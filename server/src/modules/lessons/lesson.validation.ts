@@ -26,6 +26,7 @@ export const createLessonSchema = z.object({
   videoUrl: z.string().url().optional(),
   duration: z.coerce.number().min(0),
   order: z.coerce.number().int().min(1),
+  isPublished: z.boolean().optional(),
   dripType: z.enum(["none", "date", "enrollment_days"]).default("none"),
   unlockDate: z.coerce.date().optional(),
   unlockAfterDays: z.coerce.number().int().min(0).optional(),

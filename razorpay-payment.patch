@@ -1,0 +1,952 @@
+diff --git a/.gitignore b/.gitignore
+index 3f74d5d..8bc8c14 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,6 +2,7 @@ node_modules/
+ dist/
+ .env
+ .env.*
++!.env.example
+ uploads/
+ coverage/
+ .test_mongo_db_*
+diff --git a/README.md b/README.md
+index 2bbf496..4ff56db 100644
+--- a/README.md
++++ b/README.md
+@@ -98,3 +98,17 @@ npm run typecheck
+ 
+ ## 📄 License
+ ISC License
++
++
++## Payments (Razorpay)
++
++Paid courses are unlocked through Razorpay Checkout.
++
++1. Create a Razorpay account and copy your **test** keys from Dashboard > Account & Settings > API Keys.
++2. Copy `server/.env.example` to `server/.env` and fill in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
++3. (Recommended) In Dashboard > Webhooks add `https://<your-domain>/api/payments/razorpay/webhook`, enable `payment.captured` and `order.paid`, and put the secret you chose in `RAZORPAY_WEBHOOK_SECRET`. This unlocks the course even if the student closes the tab right after paying. Use a tunnel such as ngrok to test it locally.
++4. Restart the server. On a paid course page, "Enroll for Rs X" now opens the Razorpay popup.
++
++Test card (test mode): `4111 1111 1111 1111`, any future expiry, any CVV. Test UPI: `success@razorpay`.
++
++Flow: `POST /api/enrollments/:courseId` (creates pending enrollment) -> `POST /api/enrollments/:courseId/payment/order` -> Razorpay popup -> `POST /api/enrollments/:courseId/payment/verify` (checks the signature, marks the enrollment `paid` / `active`). The webhook `POST /api/payments/razorpay/webhook` does the same unlock as a backup. Run `npm run test:payments` in `server/` for the logic tests (no database needed).
+diff --git a/client/src/features/courses/CourseDetailPage.tsx b/client/src/features/courses/CourseDetailPage.tsx
+index fa26de5..12a00e9 100644
+--- a/client/src/features/courses/CourseDetailPage.tsx
++++ b/client/src/features/courses/CourseDetailPage.tsx
+@@ -33,7 +33,7 @@ import { WishlistButton } from '@/features/wishlist/WishlistButton'
+ import { ApiError, getErrorMessage } from '@/lib/api'
+ import { formatDuration, formatPrice, languageName, levelLabels } from '@/lib/format'
+ import type { Lesson } from '@/types'
+-import { useCourse, useCourseLessons, useCourseProgress, useEnroll, useMyEnrollments } from './api'
++import { useCourse, useCourseLessons, useCourseProgress, useEnroll, useMyEnrollments, usePayForCourse } from './api'
+ 
+ /** First lesson that is open and not finished, else the first open lesson. */
+ function pickNextLesson(lessons: Lesson[], completed: ReadonlySet<string>): Lesson | undefined {
+@@ -73,6 +73,7 @@ export function CourseDetailPage() {
+   const lessons = useCourseLessons(courseId, canViewLessons, lang ?? undefined)
+   const progress = useCourseProgress(courseId, isEnrolled)
+   const enroll = useEnroll(courseId ?? '')
++  const pay = usePayForCourse(courseId ?? '', { name: user?.name, email: user?.email }, course.data?.title)
+ 
+   // Paid courses create a pending enrollment; remember it so we can explain what is happening.
+   const [awaitingPayment, setAwaitingPayment] = useState(false)
+@@ -102,24 +103,36 @@ export function CourseDetailPage() {
+ 
+   const c = course.data
+ 
++  const startPayment = async () => {
++    setEnrollError(null)
++    try {
++      const outcome = await pay.mutateAsync()
++      if (outcome === 'paid') {
++        setAwaitingPayment(false)
++        toast.success('Payment successful. You are enrolled. Happy learning!')
++      }
++    } catch (error) {
++      setEnrollError(getErrorMessage(error))
++    }
++  }
++
+   const onEnroll = async () => {
+     setEnrollError(null)
+     try {
+       const result = await enroll.mutateAsync()
+       if (result.enrollment.status === 'active') {
+         toast.success('You are enrolled. Happy learning!')
+-      } else {
+-        setAwaitingPayment(true)
+-        toast.info('Enrollment created. Payment is required before you can start.')
++        return
+       }
+     } catch (error) {
+-      if (error instanceof ApiError && error.status === 409) {
+-        setAwaitingPayment(true)
+-        setEnrollError('You already have an enrollment record for this course. If it is waiting for payment, it will unlock once payment is complete.')
+-      } else {
++      // 409 means an enrollment record already exists (e.g. an earlier unpaid attempt): just pay for it.
++      if (!(error instanceof ApiError && error.status === 409)) {
+         setEnrollError(getErrorMessage(error))
++        return
+       }
+     }
++    setAwaitingPayment(true)
++    await startPayment()
+   }
+ 
+   const continueHref = courseId && nextLesson ? lessonHref(courseId, nextLesson._id, lang) : null
+@@ -315,12 +328,17 @@ export function CourseDetailPage() {
+                   </Button>
+                 )
+               ) : awaitingPayment ? (
+-                <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="status">
+-                  <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+-                  Your enrollment is waiting for payment. Online payment is not available in the app yet.
+-                </p>
++                <div className="space-y-3">
++                  <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="status">
++                    <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
++                    Your enrollment is waiting for payment. Complete the payment to unlock the course.
++                  </p>
++                  <Button size="lg" fullWidth loading={pay.isPending} onClick={() => void startPayment()}>
++                    {`Pay ${formatPrice(c.price)}`}
++                  </Button>
++                </div>
+               ) : (
+-                <Button size="lg" fullWidth loading={enroll.isPending} onClick={() => void onEnroll()}>
++                <Button size="lg" fullWidth loading={enroll.isPending || pay.isPending} onClick={() => void onEnroll()}>
+                   {c.price > 0 ? `Enroll for ${formatPrice(c.price)}` : 'Enroll for free'}
+                 </Button>
+               )}
+diff --git a/client/src/features/courses/api.ts b/client/src/features/courses/api.ts
+index 89acf0f..c57dfc7 100644
+--- a/client/src/features/courses/api.ts
++++ b/client/src/features/courses/api.ts
+@@ -1,5 +1,6 @@
+ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+ import { api } from '@/lib/api'
++import { openCheckout } from '@/lib/razorpay'
+ import type {
+   CompleteLessonResponse,
+   CourseListResponse,
+@@ -9,6 +10,7 @@ import type {
+   CourseSort,
+   EnrollResponse,
+   Enrollment,
++  PaymentOrder,
+   LessonListResponse,
+   Section,
+ } from '@/types'
+@@ -126,3 +128,40 @@ export function useCompleteLesson(courseId: string, lessonId: string) {
+     },
+   })
+ }
++
++export type PaymentOutcome = 'paid' | 'dismissed'
++
++/** Creates a Razorpay order, opens the popup, then asks the server to verify the payment. */
++export function usePayForCourse(courseId: string, customer?: { name?: string; email?: string }, courseTitle?: string) {
++  const queryClient = useQueryClient()
++  return useMutation({
++    mutationFn: async (): Promise<PaymentOutcome> => {
++      const order = await api.post<PaymentOrder>(`/enrollments/${courseId}/payment/order`)
++      const result = await openCheckout({
++        key: order.keyId,
++        amount: order.amount,
++        currency: order.currency,
++        order_id: order.orderId,
++        name: 'SkillForge LMS',
++        description: courseTitle,
++        prefill: customer,
++        theme: { color: '#4E3B2E' },
++      })
++
++      if (result.status === 'dismissed') return 'dismissed'
++      if (result.status === 'failed') throw new Error(result.message)
++
++      await api.post(`/enrollments/${courseId}/payment/verify`, result.response)
++      return 'paid'
++    },
++    onSuccess: async (outcome) => {
++      if (outcome !== 'paid') return
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: ['enrollments'] }),
++        queryClient.invalidateQueries({ queryKey: ['student'] }),
++        queryClient.invalidateQueries({ queryKey: ['lessons', courseId] }),
++        queryClient.invalidateQueries({ queryKey: ['progress', courseId] }),
++      ])
++    },
++  })
++}
+diff --git a/client/src/lib/razorpay.ts b/client/src/lib/razorpay.ts
+new file mode 100644
+index 0000000..a53d4ef
+--- /dev/null
++++ b/client/src/lib/razorpay.ts
+@@ -0,0 +1,80 @@
++/**
++ * Minimal loader + typings for Razorpay Checkout (https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/).
++ * The script is only fetched when a student actually clicks "Pay".
++ */
++
++export interface RazorpaySuccessResponse {
++  razorpay_order_id: string
++  razorpay_payment_id: string
++  razorpay_signature: string
++}
++
++export interface RazorpayOptions {
++  key: string
++  amount: number
++  currency: string
++  order_id: string
++  name: string
++  description?: string
++  prefill?: { name?: string; email?: string }
++  theme?: { color?: string }
++  handler: (response: RazorpaySuccessResponse) => void
++  modal?: { ondismiss?: () => void }
++}
++
++interface RazorpayInstance {
++  open: () => void
++  on: (event: 'payment.failed', cb: (response: { error: { description?: string } }) => void) => void
++}
++
++declare global {
++  interface Window {
++    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance
++  }
++}
++
++const SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
++let loading: Promise<void> | null = null
++
++export function loadRazorpay(): Promise<void> {
++  if (window.Razorpay) return Promise.resolve()
++  if (loading) return loading
++
++  loading = new Promise<void>((resolve, reject) => {
++    const script = document.createElement('script')
++    script.src = SCRIPT_SRC
++    script.async = true
++    script.onload = () => resolve()
++    script.onerror = () => {
++      loading = null
++      script.remove()
++      reject(new Error('Could not load the payment window. Check your internet connection and try again.'))
++    }
++    document.body.appendChild(script)
++  })
++  return loading
++}
++
++export type CheckoutResult =
++  | { status: 'success'; response: RazorpaySuccessResponse }
++  | { status: 'dismissed' }
++  | { status: 'failed'; message: string }
++
++/** Opens the Razorpay popup and resolves once the student pays, closes it, or the payment fails. */
++export async function openCheckout(options: Omit<RazorpayOptions, 'handler' | 'modal'>): Promise<CheckoutResult> {
++  await loadRazorpay()
++  const Razorpay = window.Razorpay
++  if (!Razorpay) throw new Error('Payment window is unavailable.')
++
++  return new Promise<CheckoutResult>((resolve) => {
++    const instance = new Razorpay({
++      ...options,
++      handler: (response) => resolve({ status: 'success', response }),
++      modal: { ondismiss: () => resolve({ status: 'dismissed' }) },
++    })
++    instance.on('payment.failed', (response) =>
++      resolve({ status: 'failed', message: response.error.description ?? 'Payment failed. Please try again.' }),
++    )
++    instance.open()
++  })
++}
+diff --git a/client/src/types/index.ts b/client/src/types/index.ts
+index 316bb89..789c2d9 100644
+--- a/client/src/types/index.ts
++++ b/client/src/types/index.ts
+@@ -149,6 +149,14 @@ export interface EnrollResponse {
+   enrollment: { _id: string; status: string; paymentStatus: string }
+ }
+ 
++export interface PaymentOrder {
++  orderId: string
++  /** In the smallest currency unit (paise for INR). */
++  amount: number
++  currency: string
++  keyId: string
++}
++
+ export interface LessonCaption {
+   language: string
+   label: string
+diff --git a/server/.env.example b/server/.env.example
+new file mode 100644
+index 0000000..6a574b5
+--- /dev/null
++++ b/server/.env.example
+@@ -0,0 +1,14 @@
++PORT=5000
++MONGODB_URI=mongodb://127.0.0.1:27017/skillforge_lms
++JWT_SECRET=change-me
++CLIENT_URL=http://localhost:5173
++
++# --- Razorpay (https://dashboard.razorpay.com/app/keys) ---
++# Use the TEST keys (rzp_test_...) while developing.
++RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
++RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx
++# Secret you choose when creating the webhook in the Razorpay dashboard
++# (Webhook URL: https://<your-domain>/api/payments/razorpay/webhook, events: payment.captured, order.paid)
++RAZORPAY_WEBHOOK_SECRET=choose-a-long-random-string
++# Optional, defaults to INR
++# RAZORPAY_CURRENCY=INR
+diff --git a/server/.gitignore b/server/.gitignore
+index 319754f..5cd9266 100644
+--- a/server/.gitignore
++++ b/server/.gitignore
+@@ -2,6 +2,7 @@ node_modules/
+ dist/
+ .env
+ .env.*
++!.env.example
+ uploads/
+ coverage/
+ .test_mongo_db_*
+diff --git a/server/package.json b/server/package.json
+index 63089ff..94a834d 100644
+--- a/server/package.json
++++ b/server/package.json
+@@ -15,7 +15,8 @@
+     "test:phase4": "tsx tests/phase4.test.ts",
+     "test:phase5": "tsx tests/phase5.test.ts",
+     "test:phase6": "tsx tests/phase6.test.ts",
+-    "test:uploads": "tsx tests/uploadSignature.test.ts"
++    "test:uploads": "tsx tests/uploadSignature.test.ts",
++    "test:payments": "tsx tests/payments.test.ts"
+   },
+   "keywords": [],
+   "author": "",
+diff --git a/server/src/app.ts b/server/src/app.ts
+index 7753790..8a8b7d4 100644
+--- a/server/src/app.ts
++++ b/server/src/app.ts
+@@ -10,6 +10,7 @@ import { errorHandler } from "./middlewares/error.middleware";
+ import userRoutes from "./modules/users/user.routes";
+ import courseRoutes from "./modules/courses/course.routes";
+ import enrollmentRoutes from "./modules/enrollments/enrollment.routes";
++import paymentRoutes from "./modules/payments/payment.routes";
+ import lessonRoutes from "./modules/lessons/lesson.routes";
+ import progressRoutes from "./modules/progress/progress.routes";
+ import studentRoutes from "./modules/students/student.routes";
+@@ -41,7 +42,15 @@ app.use(
+   })
+ );
+ 
+-app.use(express.json({ limit: "1mb" }));
++// Keep the raw body: Razorpay webhook signatures are computed over the exact bytes sent.
++app.use(
++  express.json({
++    limit: "1mb",
++    verify: (req, _res, buf) => {
++      (req as unknown as { rawBody?: Buffer }).rawBody = buf;
++    },
++  })
++);
+ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+ 
+ app.use(cookieParser());
+@@ -80,6 +89,7 @@ app.use("/api/auth", authRoutes);
+ app.use("/api/users", userRoutes);
+ app.use("/api/courses", courseRoutes);
+ app.use("/api/enrollments", enrollmentRoutes);
++app.use("/api/payments", paymentRoutes);
+ app.use("/api/lessons", lessonRoutes);
+ app.use("/api/progress", progressRoutes);
+ app.use("/api/students", studentRoutes);
+diff --git a/server/src/modules/enrollments/enrollment.model.ts b/server/src/modules/enrollments/enrollment.model.ts
+index 9d46054..4a800fc 100644
+--- a/server/src/modules/enrollments/enrollment.model.ts
++++ b/server/src/modules/enrollments/enrollment.model.ts
+@@ -11,6 +11,7 @@ status: EnrollmentStatus;
+ paymentStatus: PaymentStatus;
+ amount: number;
+ paymentId?: string;
++razorpayOrderId?: string;
+ enrolledAt?: Date;
+ }
+ 
+@@ -46,6 +47,11 @@ paymentId: {
+ type: String,
+ trim: true,
+ },
++razorpayOrderId: {
++type: String,
++trim: true,
++index: true,
++},
+ enrolledAt: {
+ type: Date,
+ },
+diff --git a/server/src/modules/enrollments/enrollment.routes.ts b/server/src/modules/enrollments/enrollment.routes.ts
+index ccf8aa5..7c2ed53 100644
+--- a/server/src/modules/enrollments/enrollment.routes.ts
++++ b/server/src/modules/enrollments/enrollment.routes.ts
+@@ -5,6 +5,11 @@ import {
+   getMyEnrollments,
+ } from "./enrollment.controller";
+ 
++import {
++  createPaymentOrder,
++  verifyPayment,
++} from "../payments/payment.controller";
++
+ import { authenticate } from "../../middlewares/auth.middleware";
+ 
+ const router = Router();
+@@ -13,4 +18,8 @@ router.post("/:courseId", authenticate, enrollInCourse);
+ 
+ router.get("/my-enrollments", authenticate, getMyEnrollments);
+ 
++router.post("/:courseId/payment/order", authenticate, createPaymentOrder);
++
++router.post("/:courseId/payment/verify", authenticate, verifyPayment);
++
+ export default router;
+\ No newline at end of file
+diff --git a/server/src/modules/payments/payment.controller.ts b/server/src/modules/payments/payment.controller.ts
+new file mode 100644
+index 0000000..895ed7e
+--- /dev/null
++++ b/server/src/modules/payments/payment.controller.ts
+@@ -0,0 +1,228 @@
++import { Request, Response, NextFunction } from "express";
++import mongoose from "mongoose";
++
++import Enrollment from "../enrollments/enrollment.model";
++import { AuthRequest } from "../../middlewares/auth.middleware";
++import {
++  createRazorpayOrder,
++  getRazorpayKeys,
++  verifyCheckoutSignature,
++  verifyWebhookSignature,
++} from "./razorpay.service";
++
++// Marks an enrollment as paid and unlocks the course. Safe to call twice
++// (the browser callback and the webhook can both arrive).
++const activateEnrollment = async (
++  orderId: string,
++  paymentId: string
++) => {
++  return Enrollment.findOneAndUpdate(
++    { razorpayOrderId: orderId, paymentStatus: { $ne: "paid" } },
++    {
++      $set: {
++        status: "active",
++        paymentStatus: "paid",
++        paymentId,
++        enrolledAt: new Date(),
++      },
++    },
++    { new: true }
++  );
++};
++
++// Step 1: create a Razorpay order for the student's pending enrollment
++export const createPaymentOrder = async (
++  req: AuthRequest,
++  res: Response,
++  next: NextFunction
++): Promise<void> => {
++  try {
++    const studentId = req.userId;
++    const { courseId } = req.params;
++
++    if (!studentId) {
++      res.status(401).json({ success: false, message: "Authentication required" });
++      return;
++    }
++
++    if (!mongoose.isValidObjectId(courseId)) {
++      res.status(400).json({ success: false, message: "Invalid course ID" });
++      return;
++    }
++
++    const enrollment = await Enrollment.findOne({
++      student: studentId,
++      course: courseId,
++    });
++
++    if (!enrollment) {
++      res.status(404).json({
++        success: false,
++        message: "No enrollment found. Enroll in the course first",
++      });
++      return;
++    }
++
++    if (enrollment.paymentStatus === "paid" || enrollment.paymentStatus === "free") {
++      res.status(409).json({
++        success: false,
++        message: "This course is already unlocked for you",
++      });
++      return;
++    }
++
++    if (enrollment.status === "cancelled") {
++      res.status(409).json({
++        success: false,
++        message: "This enrollment was cancelled",
++      });
++      return;
++    }
++
++    const { keyId } = getRazorpayKeys();
++
++    // Always create a fresh order so a retry after a failed or abandoned attempt works.
++    const order = await createRazorpayOrder({
++      amount: enrollment.amount,
++      receipt: enrollment._id.toString(),
++      notes: {
++        enrollmentId: enrollment._id.toString(),
++        courseId: String(courseId),
++        studentId: String(studentId),
++      },
++    });
++
++    enrollment.razorpayOrderId = order.id;
++    await enrollment.save();
++
++    res.status(200).json({
++      success: true,
++      data: {
++        orderId: order.id,
++        amount: order.amount,
++        currency: order.currency,
++        keyId,
++      },
++    });
++  } catch (error) {
++    next(error);
++  }
++};
++
++// Step 2: browser reports a successful payment; verify the signature before unlocking
++export const verifyPayment = async (
++  req: AuthRequest,
++  res: Response,
++  next: NextFunction
++): Promise<void> => {
++  try {
++    const studentId = req.userId;
++    const { courseId } = req.params;
++    const {
++      razorpay_order_id: orderId,
++      razorpay_payment_id: paymentId,
++      razorpay_signature: signature,
++    } = req.body ?? {};
++
++    if (!studentId) {
++      res.status(401).json({ success: false, message: "Authentication required" });
++      return;
++    }
++
++    if (!mongoose.isValidObjectId(courseId)) {
++      res.status(400).json({ success: false, message: "Invalid course ID" });
++      return;
++    }
++
++    if (
++      typeof orderId !== "string" ||
++      typeof paymentId !== "string" ||
++      typeof signature !== "string"
++    ) {
++      res.status(400).json({
++        success: false,
++        message: "Missing payment details",
++      });
++      return;
++    }
++
++    const enrollment = await Enrollment.findOne({
++      student: studentId,
++      course: courseId,
++    });
++
++    if (!enrollment || enrollment.razorpayOrderId !== orderId) {
++      res.status(404).json({
++        success: false,
++        message: "No matching payment order found for this course",
++      });
++      return;
++    }
++
++    if (enrollment.paymentStatus === "paid") {
++      res.status(200).json({
++        success: true,
++        message: "Payment already confirmed",
++        data: { enrollment },
++      });
++      return;
++    }
++
++    if (!verifyCheckoutSignature(orderId, paymentId, signature)) {
++      res.status(400).json({
++        success: false,
++        message: "Payment verification failed",
++      });
++      return;
++    }
++
++    const updated =
++      (await activateEnrollment(orderId, paymentId)) ??
++      (await Enrollment.findById(enrollment._id));
++
++    res.status(200).json({
++      success: true,
++      message: "Payment successful. The course is now unlocked",
++      data: { enrollment: updated },
++    });
++  } catch (error) {
++    next(error);
++  }
++};
++
++// Safety net: Razorpay tells us about the payment even if the student closed the tab.
++export const razorpayWebhook = async (
++  req: Request & { rawBody?: Buffer },
++  res: Response,
++  next: NextFunction
++): Promise<void> => {
++  try {
++    const signature = req.headers["x-razorpay-signature"];
++
++    if (
++      !req.rawBody ||
++      typeof signature !== "string" ||
++      !verifyWebhookSignature(req.rawBody, signature)
++    ) {
++      res.status(400).json({ success: false, message: "Invalid signature" });
++      return;
++    }
++
++    const event = req.body?.event;
++
++    if (event === "payment.captured" || event === "order.paid") {
++      const payment = req.body?.payload?.payment?.entity;
++      const orderId: unknown = payment?.order_id ?? req.body?.payload?.order?.entity?.id;
++      const paymentId: unknown = payment?.id;
++
++      if (typeof orderId === "string" && typeof paymentId === "string") {
++        await activateEnrollment(orderId, paymentId);
++      }
++    }
++
++    // Always 200 for valid signatures so Razorpay stops retrying.
++    res.status(200).json({ success: true });
++  } catch (error) {
++    next(error);
++  }
++};
+diff --git a/server/src/modules/payments/payment.routes.ts b/server/src/modules/payments/payment.routes.ts
+new file mode 100644
+index 0000000..fc6906b
+--- /dev/null
++++ b/server/src/modules/payments/payment.routes.ts
+@@ -0,0 +1,10 @@
++import { Router } from "express";
++
++import { razorpayWebhook } from "./payment.controller";
++
++const router = Router();
++
++// Called by Razorpay's servers, so no authenticate middleware (the signature is the auth).
++router.post("/razorpay/webhook", razorpayWebhook);
++
++export default router;
+diff --git a/server/src/modules/payments/razorpay.service.ts b/server/src/modules/payments/razorpay.service.ts
+new file mode 100644
+index 0000000..85cd2cd
+--- /dev/null
++++ b/server/src/modules/payments/razorpay.service.ts
+@@ -0,0 +1,99 @@
++import crypto from "crypto";
++
++import { ApiError } from "../../utils/ApiError";
++
++const RAZORPAY_API = "https://api.razorpay.com/v1";
++
++export const getRazorpayKeys = (): { keyId: string; keySecret: string } => {
++  const keyId = process.env.RAZORPAY_KEY_ID;
++  const keySecret = process.env.RAZORPAY_KEY_SECRET;
++
++  if (!keyId || !keySecret) {
++    throw new ApiError(
++      503,
++      "Online payment is not configured on the server yet"
++    );
++  }
++
++  return { keyId, keySecret };
++};
++
++export interface RazorpayOrder {
++  id: string;
++  amount: number;
++  currency: string;
++  receipt: string;
++  status: string;
++}
++
++// Razorpay works in the smallest currency unit (paise for INR).
++export const toSubunits = (amount: number): number =>
++  Math.round(amount * 100);
++
++export const createRazorpayOrder = async (input: {
++  amount: number;
++  receipt: string;
++  notes?: Record<string, string>;
++}): Promise<RazorpayOrder> => {
++  const { keyId, keySecret } = getRazorpayKeys();
++
++  const response = await fetch(`${RAZORPAY_API}/orders`, {
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      Authorization:
++        "Basic " + Buffer.from(`${keyId}:${keySecret}`).toString("base64"),
++    },
++    body: JSON.stringify({
++      amount: toSubunits(input.amount),
++      currency: process.env.RAZORPAY_CURRENCY || "INR",
++      receipt: input.receipt,
++      notes: input.notes,
++    }),
++  });
++
++  if (!response.ok) {
++    const detail = await response.text().catch(() => "");
++    console.error("Razorpay order creation failed:", response.status, detail);
++    throw new ApiError(502, "Could not start the payment. Please try again.");
++  }
++
++  return (await response.json()) as RazorpayOrder;
++};
++
++const safeEqualHex = (expected: string, received: string): boolean => {
++  const a = Buffer.from(expected, "utf8");
++  const b = Buffer.from(received, "utf8");
++  return a.length === b.length && crypto.timingSafeEqual(a, b);
++};
++
++// Checkout success callback: signature = HMAC_SHA256(order_id|payment_id, key_secret)
++export const verifyCheckoutSignature = (
++  orderId: string,
++  paymentId: string,
++  signature: string
++): boolean => {
++  const { keySecret } = getRazorpayKeys();
++  const expected = crypto
++    .createHmac("sha256", keySecret)
++    .update(`${orderId}|${paymentId}`)
++    .digest("hex");
++
++  return safeEqualHex(expected, signature);
++};
++
++// Webhook: signature = HMAC_SHA256(raw request body, webhook_secret)
++export const verifyWebhookSignature = (
++  rawBody: Buffer,
++  signature: string
++): boolean => {
++  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
++  if (!secret) return false;
++
++  const expected = crypto
++    .createHmac("sha256", secret)
++    .update(rawBody)
++    .digest("hex");
++
++  return safeEqualHex(expected, signature);
++};
+diff --git a/server/tests/payments.test.ts b/server/tests/payments.test.ts
+new file mode 100644
+index 0000000..26693a7
+--- /dev/null
++++ b/server/tests/payments.test.ts
+@@ -0,0 +1,171 @@
++/**
++ * Razorpay payment flow test. No MongoDB or network needed: the Enrollment model
++ * and Razorpay's HTTP API are stubbed.  Run: npm run test:payments
++ */
++import assert from "node:assert/strict";
++import crypto from "node:crypto";
++
++process.env.RAZORPAY_KEY_ID = "rzp_test_key";
++process.env.RAZORPAY_KEY_SECRET = "test_secret";
++process.env.RAZORPAY_WEBHOOK_SECRET = "hook_secret";
++
++import Enrollment from "../src/modules/enrollments/enrollment.model";
++import {
++  createPaymentOrder,
++  verifyPayment,
++  razorpayWebhook,
++} from "../src/modules/payments/payment.controller";
++
++const COURSE = "64b7f0f2a1b2c3d4e5f60718";
++const STUDENT = "64b7f0f2a1b2c3d4e5f60719";
++
++const hmac = (secret: string, data: string | Buffer) =>
++  crypto.createHmac("sha256", secret).update(data).digest("hex");
++
++const mockRes = () => {
++  const r: any = { statusCode: 200, body: undefined };
++  r.status = (c: number) => ((r.statusCode = c), r);
++  r.json = (b: unknown) => ((r.body = b), r);
++  return r;
++};
++
++const makeEnrollment = (over: Record<string, unknown> = {}) => {
++  const e: any = {
++    _id: { toString: () => "enr_1" },
++    student: STUDENT,
++    course: COURSE,
++    status: "pending",
++    paymentStatus: "pending",
++    amount: 49,
++    saved: false,
++    async save() { this.saved = true; },
++    ...over,
++  };
++  return e;
++};
++
++const next = (err?: unknown) => { if (err) throw err; };
++let passed = 0;
++const test = async (name: string, fn: () => Promise<void>) => {
++  await fn();
++  passed++;
++  console.log(`  ok  ${name}`);
++};
++
++(async () => {
++  // ---- create order ----
++  await test("creates a Razorpay order for a pending enrollment (amount in paise)", async () => {
++    const enr = makeEnrollment();
++    (Enrollment as any).findOne = async () => enr;
++    let sent: any;
++    globalThis.fetch = (async (url: string, init: any) => {
++      sent = { url, init, body: JSON.parse(init.body) };
++      return { ok: true, json: async () => ({ id: "order_abc", amount: 4900, currency: "INR" }) };
++    }) as any;
++
++    const res = mockRes();
++    await createPaymentOrder({ userId: STUDENT, params: { courseId: COURSE } } as any, res, next);
++
++    assert.equal(res.statusCode, 200);
++    assert.equal(sent.url, "https://api.razorpay.com/v1/orders");
++    assert.equal(sent.body.amount, 4900);
++    assert.equal(sent.body.currency, "INR");
++    assert.equal(sent.init.headers.Authorization, "Basic " + Buffer.from("rzp_test_key:test_secret").toString("base64"));
++    assert.equal(enr.razorpayOrderId, "order_abc");
++    assert.ok(enr.saved);
++    assert.deepEqual(res.body.data, { orderId: "order_abc", amount: 4900, currency: "INR", keyId: "rzp_test_key" });
++    // the secret must never be sent to the browser
++    assert.ok(!JSON.stringify(res.body).includes("test_secret"));
++  });
++
++  await test("refuses to create an order when there is no enrollment or it is already paid", async () => {
++    (Enrollment as any).findOne = async () => null;
++    let res = mockRes();
++    await createPaymentOrder({ userId: STUDENT, params: { courseId: COURSE } } as any, res, next);
++    assert.equal(res.statusCode, 404);
++
++    (Enrollment as any).findOne = async () => makeEnrollment({ paymentStatus: "paid", status: "active" });
++    res = mockRes();
++    await createPaymentOrder({ userId: STUDENT, params: { courseId: COURSE } } as any, res, next);
++    assert.equal(res.statusCode, 409);
++  });
++
++  // ---- verify ----
++  await test("verify: valid signature activates the enrollment", async () => {
++    const enr = makeEnrollment({ razorpayOrderId: "order_abc" });
++    (Enrollment as any).findOne = async () => enr;
++    let update: any;
++    (Enrollment as any).findOneAndUpdate = async (filter: any, upd: any) => {
++      update = { filter, upd };
++      return { ...enr, ...upd.$set };
++    };
++    const sig = hmac("test_secret", "order_abc|pay_123");
++    const res = mockRes();
++    await verifyPayment(
++      { userId: STUDENT, params: { courseId: COURSE }, body: { razorpay_order_id: "order_abc", razorpay_payment_id: "pay_123", razorpay_signature: sig } } as any,
++      res, next,
++    );
++    assert.equal(res.statusCode, 200);
++    assert.equal(update.filter.razorpayOrderId, "order_abc");
++    assert.equal(update.upd.$set.status, "active");
++    assert.equal(update.upd.$set.paymentStatus, "paid");
++    assert.equal(update.upd.$set.paymentId, "pay_123");
++  });
++
++  await test("verify: forged signature is rejected and nothing is unlocked", async () => {
++    (Enrollment as any).findOne = async () => makeEnrollment({ razorpayOrderId: "order_abc" });
++    let activated = false;
++    (Enrollment as any).findOneAndUpdate = async () => { activated = true; return null; };
++    const res = mockRes();
++    await verifyPayment(
++      { userId: STUDENT, params: { courseId: COURSE }, body: { razorpay_order_id: "order_abc", razorpay_payment_id: "pay_123", razorpay_signature: hmac("wrong", "order_abc|pay_123") } } as any,
++      res, next,
++    );
++    assert.equal(res.statusCode, 400);
++    assert.equal(activated, false);
++  });
++
++  await test("verify: an order id that belongs to a different enrollment is rejected", async () => {
++    (Enrollment as any).findOne = async () => makeEnrollment({ razorpayOrderId: "order_abc" });
++    const res = mockRes();
++    await verifyPayment(
++      { userId: STUDENT, params: { courseId: COURSE }, body: { razorpay_order_id: "order_OTHER", razorpay_payment_id: "pay_1", razorpay_signature: hmac("test_secret", "order_OTHER|pay_1") } } as any,
++      res, next,
++    );
++    assert.equal(res.statusCode, 404);
++  });
++
++  // ---- webhook ----
++  const payload = {
++    event: "payment.captured",
++    payload: { payment: { entity: { id: "pay_999", order_id: "order_xyz" } } },
++  };
++  const raw = Buffer.from(JSON.stringify(payload));
++
++  await test("webhook: valid signature activates the enrollment", async () => {
++    let upd: any;
++    (Enrollment as any).findOneAndUpdate = async (f: any, u: any) => { upd = { f, u }; return {}; };
++    const res = mockRes();
++    await razorpayWebhook(
++      { headers: { "x-razorpay-signature": hmac("hook_secret", raw) }, rawBody: raw, body: payload } as any,
++      res, next,
++    );
++    assert.equal(res.statusCode, 200);
++    assert.equal(upd.f.razorpayOrderId, "order_xyz");
++    assert.equal(upd.u.$set.paymentId, "pay_999");
++  });
++
++  await test("webhook: bad or missing signature is rejected", async () => {
++    let activated = false;
++    (Enrollment as any).findOneAndUpdate = async () => { activated = true; return {}; };
++    let res = mockRes();
++    await razorpayWebhook({ headers: { "x-razorpay-signature": hmac("nope", raw) }, rawBody: raw, body: payload } as any, res, next);
++    assert.equal(res.statusCode, 400);
++    res = mockRes();
++    await razorpayWebhook({ headers: {}, rawBody: raw, body: payload } as any, res, next);
++    assert.equal(res.statusCode, 400);
++    assert.equal(activated, false);
++  });
++
++  console.log(`\n${passed} payment tests passed`);
++})().catch((e) => { console.error(e); process.exit(1); });

@@ -41,3 +41,10 @@ export function isHttpUrl(raw: string): boolean {
 export function isEmbeddedVideo(videoUrl: string | null): boolean {
   return Boolean(videoUrl && toEmbedUrl(videoUrl))
 }
+
+/** Adds autoplay=1 to an embed URL (YouTube and Vimeo both use this flag). */
+export function withAutoplay(embedUrl: string): string {
+  const url = new URL(embedUrl)
+  url.searchParams.set('autoplay', '1')
+  return url.toString()
+}

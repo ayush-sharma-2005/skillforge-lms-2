@@ -15,7 +15,8 @@
     "test:phase4": "tsx tests/phase4.test.ts",
     "test:phase5": "tsx tests/phase5.test.ts",
     "test:phase6": "tsx tests/phase6.test.ts",
-    "test:uploads": "tsx tests/uploadSignature.test.ts"
+    "test:uploads": "tsx tests/uploadSignature.test.ts",
+    "test:payments": "tsx tests/payments.test.ts"
   },
   "keywords": [],
   "author": "",

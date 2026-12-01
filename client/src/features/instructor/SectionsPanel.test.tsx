@@ -26,11 +26,11 @@ import { SectionsPanel } from './SectionsPanel'
 
 const lessons = [{ _id: 'l1', title: 'Intro video' }] as Lesson[]
 
-function renderPanel() {
+function renderPanel(onAddLesson = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <SectionsPanel courseId="c1" lessons={lessons} />
+      <SectionsPanel courseId="c1" lessons={lessons} onAddLesson={onAddLesson} />
     </QueryClientProvider>,
   )
 }
@@ -75,5 +75,22 @@ describe('SectionsPanel', () => {
     fireEvent.change(screen.getByLabelText('Chapter for Intro video'), { target: { value: 's2' } })
 
     await waitFor(() => expect(mocks.assignLessonToSection).toHaveBeenCalledWith('l1', 's2'))
+  })
+
+  it('opens add-lesson for the chapter whose button was clicked', () => {
+    const onAddLesson = vi.fn()
+    renderPanel(onAddLesson)
+
+    fireEvent.click(screen.getAllByRole('button', { name: /add lesson to this chapter/i })[1] as HTMLElement)
+
+    expect(onAddLesson).toHaveBeenCalledWith('s2')
+  })
+
+  it('shows lessons inside the chapter they belong to', () => {
+    mocks.sections = [{ _id: 's1', title: 'Basics', order: 1, lessonIds: ['l1'] }]
+    renderPanel()
+
+    expect(screen.queryByText('Lessons not in any chapter')).toBeNull()
+    expect(screen.getByText('Intro video')).toBeTruthy()
   })
 })

@@ -10,6 +10,7 @@ import { errorHandler } from "./middlewares/error.middleware";
 import userRoutes from "./modules/users/user.routes";
 import courseRoutes from "./modules/courses/course.routes";
 import enrollmentRoutes from "./modules/enrollments/enrollment.routes";
+import paymentRoutes from "./modules/payments/payment.routes";
 import lessonRoutes from "./modules/lessons/lesson.routes";
 import progressRoutes from "./modules/progress/progress.routes";
 import studentRoutes from "./modules/students/student.routes";
@@ -41,7 +42,15 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "1mb" }));
+// Keep the raw body: Razorpay webhook signatures are computed over the exact bytes sent.
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req, _res, buf) => {
+      (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 app.use(cookieParser());
@@ -80,6 +89,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/enrollments", enrollmentRoutes);
+app.use("/api/payments", paymentRoutes);
 app.use("/api/lessons", lessonRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/students", studentRoutes);
