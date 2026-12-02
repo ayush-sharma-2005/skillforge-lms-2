@@ -204,7 +204,7 @@ export interface CreateAssignmentPayload {
   lessonId?: string
   title: string
   description: string
-  assignmentType?: 'text' | 'code' | 'file' | 'mcq'
+  assignmentType?: 'text' | 'code' | 'mcq'
   questions?: { text: string; options: string[]; correctIndex: number; points: number }[]
   dueDate: string
   maxScore?: number
@@ -224,21 +224,38 @@ export function createAssignment(input: CreateAssignmentPayload): Promise<Instru
   return api.post<InstructorAssignment>('/assignments', input)
 }
 
+/** What the server really sends: the plagiarism result lives in `similarityReport`. */
+type ServerSubmission = Omit<InstructorSubmissionDetail, 'status' | 'plagiarismScore'> & {
+  status: 'submitted' | 'under_review' | 'graded' | 'flagged'
+  similarityReport?: { highestScore?: number; flaggedForReview?: boolean }
+}
+
+function toInstructorSubmission(s: ServerSubmission): InstructorSubmissionDetail {
+  const { similarityReport, status, ...rest } = s
+  return {
+    ...rest,
+    // under_review is shown as "submitted"; a plagiarism flag is shown as "flagged"
+    status: status === 'graded' ? 'graded' : similarityReport?.flaggedForReview ? 'flagged' : 'submitted',
+    // undefined (no report yet) keeps showing "Not run yet"
+    plagiarismScore: similarityReport?.highestScore,
+  }
+}
+
 export async function fetchAssignmentSubmissions(assignmentId: string): Promise<SubmissionsListResponse> {
   // The server responds with { success, count, data: Submission[] } and the api client
   // unwraps `data`, so we receive the array itself, not { submissions, count }.
-  const result = await api.get<InstructorSubmissionDetail[] | SubmissionsListResponse>(
+  const result = await api.get<ServerSubmission[] | { submissions: ServerSubmission[]; count: number }>(
     `/assignments/${assignmentId}/submissions`,
   )
-  if (Array.isArray(result)) return { submissions: result, count: result.length }
-  return result
+  const list = Array.isArray(result) ? result : (result?.submissions ?? [])
+  return { submissions: list.map(toInstructorSubmission), count: list.length }
 }
 
-export function fetchSubmissionDetail(submissionId: string): Promise<InstructorSubmissionDetail> {
-  return api.get<InstructorSubmissionDetail>(`/assignments/submissions/${submissionId}`)
+export async function fetchSubmissionDetail(submissionId: string): Promise<InstructorSubmissionDetail> {
+  return toInstructorSubmission(await api.get<ServerSubmission>(`/assignments/submissions/${submissionId}`))
 }
 
-export function gradeSubmission(
+export async function gradeSubmission(
   submissionId: string,
   payload: {
     score?: number
@@ -247,7 +264,8 @@ export function gradeSubmission(
     rubricScores?: { criterion: string; score: number }[]
   },
 ): Promise<InstructorSubmissionDetail> {
-  return api.post<InstructorSubmissionDetail>(`/assignments/submissions/${submissionId}/grade`, payload)
+  const res = await api.post<ServerSubmission>(`/assignments/submissions/${submissionId}/grade`, payload)
+  return toInstructorSubmission(res)
 }
 
 export function triggerPlagiarismCheck(submissionId: string): Promise<{ success: boolean; similarityScore: number }> {

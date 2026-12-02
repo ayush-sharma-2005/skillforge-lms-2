@@ -156,7 +156,7 @@ export function AssignmentDetailPage() {
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <CardTitle className="text-xl">{assignment.title}</CardTitle>
-            <Badge tone="neutral">{assignment.type === 'code' ? 'Code' : assignment.type === 'file' ? 'File Upload' : assignment.type === 'mcq' ? 'MCQ Quiz' : 'Text'}</Badge>
+            <Badge tone="neutral">{assignment.type === 'code' ? 'Code' : assignment.type === 'mcq' ? 'MCQ Quiz' : 'Text'}</Badge>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">

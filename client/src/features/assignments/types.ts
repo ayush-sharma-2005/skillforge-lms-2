@@ -20,7 +20,7 @@ export interface Assignment {
   courseId: string
   dueDate?: string
   maxScore: number
-  type: 'text' | 'code' | 'file' | 'mcq'
+  type: 'text' | 'code' | 'mcq'
   questions?: QuizQuestion[]
   allowPeerReview: boolean
   isPublished: boolean

@@ -175,6 +175,27 @@ export const getAssignmentById = asyncHandler(async (req, res: Response) => {
     throw new ApiError(404, "Assignment not found");
   }
 
+  const isOwnerOrAdmin =
+    assignment.instructor.toString() === userId || authReq.userRole === "admin";
+
+  if (!isOwnerOrAdmin) {
+    // Drafts are private to the instructor, and only enrolled students may open an assignment
+    if (!assignment.isPublished) {
+      throw new ApiError(404, "Assignment not found");
+    }
+
+    const courseRef = assignment.course as unknown as { _id: mongoose.Types.ObjectId };
+    const isEnrolled = await Enrollment.exists({
+      course: courseRef._id,
+      student: userId,
+      status: "active",
+    });
+
+    if (!isEnrolled) {
+      throw new ApiError(403, "You must be enrolled in this course to view this assignment");
+    }
+  }
+
   let mySubmission = null;
   if (userId) {
     mySubmission = await Submission.findOne({
@@ -183,13 +204,10 @@ export const getAssignmentById = asyncHandler(async (req, res: Response) => {
     });
   }
 
-  const canSeeAnswerKey =
-    assignment.instructor.toString() === userId || authReq.userRole === "admin";
-
   res.status(200).json({
     success: true,
     data: {
-      assignment: canSeeAnswerKey ? assignment : stripAnswerKey(assignment),
+      assignment: isOwnerOrAdmin ? assignment : stripAnswerKey(assignment),
       mySubmission,
     },
   });

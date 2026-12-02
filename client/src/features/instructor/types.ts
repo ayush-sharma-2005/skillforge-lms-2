@@ -130,7 +130,7 @@ export interface InstructorAssignment {
   lesson?: { _id: string; title: string }
   title: string
   description: string
-  assignmentType: 'text' | 'code' | 'file' | 'mcq'
+  assignmentType: 'text' | 'code' | 'mcq'
   allowedLanguages?: string[]
   dueDate: string
   maxScore: number

@@ -34,7 +34,7 @@ export function InstructorAssignmentsPage() {
   // Form states
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [assignmentType, setAssignmentType] = useState<'text' | 'code' | 'file' | 'mcq'>('text')
+  const [assignmentType, setAssignmentType] = useState<'text' | 'code' | 'mcq'>('text')
   const [dueDate, setDueDate] = useState('')
   const [maxScore, setMaxScore] = useState(100)
   const [isPeerReviewEnabled, setIsPeerReviewEnabled] = useState(false)
@@ -227,12 +227,11 @@ export function InstructorAssignmentsPage() {
                   <label className="block text-sm font-medium text-foreground mb-1">Type</label>
                   <select
                     value={assignmentType}
-                    onChange={(e) => setAssignmentType(e.target.value as 'text' | 'code' | 'file' | 'mcq')}
+                    onChange={(e) => setAssignmentType(e.target.value as 'text' | 'code' | 'mcq')}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none"
                   >
                     <option value="text">Text Response</option>
                     <option value="code">Source Code</option>
-                    <option value="file">File Upload</option>
                     <option value="mcq">MCQ Quiz (auto-graded)</option>
                   </select>
                 </div>
