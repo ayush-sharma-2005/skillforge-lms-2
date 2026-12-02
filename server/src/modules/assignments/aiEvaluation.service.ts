@@ -107,6 +107,9 @@ export async function evaluateSubmissionWithAi(
   if (!assignment) {
     throw new Error("Assignment not found");
   }
+  if (assignment.assignmentType === "mcq") {
+    throw new Error("MCQ quizzes are graded automatically and are not AI-evaluated");
+  }
 
   const apiKey = process.env.GEMINI_API_KEY;
   const provider = process.env.AI_EVALUATION_PROVIDER || (apiKey ? "gemini" : "heuristic");

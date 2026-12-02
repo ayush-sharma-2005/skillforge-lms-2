@@ -8,7 +8,22 @@ export const rubricItemSchema = z.object({
   description: z.string().optional(),
 });
 
-export const createAssignmentSchema = z.object({
+export const mcqQuestionSchema = z
+  .object({
+    text: z.string().trim().min(3, "Question text must be at least 3 characters"),
+    options: z
+      .array(z.string().trim().min(1, "Options cannot be empty"))
+      .min(2, "Each question needs at least 2 options")
+      .max(6, "Each question can have at most 6 options"),
+    correctIndex: z.number().int().min(0, "Select the correct option"),
+    points: z.number().min(1, "Points must be at least 1").default(1),
+  })
+  .refine((q) => q.correctIndex < q.options.length, {
+    message: "Correct option must be one of the listed options",
+    path: ["correctIndex"],
+  });
+
+const createAssignmentBaseSchema = z.object({
   courseId: z
     .string()
     .regex(objectIdRegex, "Invalid course ID format"),
@@ -23,7 +38,7 @@ export const createAssignmentSchema = z.object({
   description: z
     .string()
     .min(10, "Description must be at least 10 characters"),
-  assignmentType: z.enum(["text", "code"]).default("text"),
+  assignmentType: z.enum(["text", "code", "mcq"]).default("text"),
   allowedLanguages: z.array(z.string().trim().toLowerCase()).optional(),
   dueDate: z
     .string()
@@ -32,6 +47,7 @@ export const createAssignmentSchema = z.object({
     }),
   maxScore: z.number().min(1).default(100),
   rubrics: z.array(rubricItemSchema).optional().default([]),
+  questions: z.array(mcqQuestionSchema).max(100, "A quiz can have at most 100 questions").optional(),
   similarityThreshold: z.number().min(0).max(100).default(40),
   isPeerReviewEnabled: z.boolean().default(false),
   peerReviewsPerSubmission: z.number().min(1).max(5).default(2),
@@ -45,15 +61,33 @@ export const createAssignmentSchema = z.object({
   isPublished: z.boolean().default(true),
 });
 
-export const updateAssignmentSchema = createAssignmentSchema.partial().omit({
+export const createAssignmentSchema = createAssignmentBaseSchema.superRefine((val, ctx) => {
+  if (val.assignmentType === "mcq" && (!val.questions || val.questions.length === 0)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "An MCQ assignment needs at least one question",
+      path: ["questions"],
+    });
+  }
+});
+
+export const updateAssignmentSchema = createAssignmentBaseSchema.partial().omit({
   courseId: true,
 });
 
+// content is required for text/code submissions and answers for MCQ ones; the
+// controller enforces which one applies because it depends on the assignment's type.
 export const submitAssignmentSchema = z.object({
-  content: z
-    .string()
-    .min(10, "Submission content must be at least 10 characters"),
+  content: z.string().optional(),
   language: z.string().trim().toLowerCase().optional(),
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().regex(objectIdRegex, "Invalid question ID format"),
+        selectedIndex: z.number().int().min(0),
+      })
+    )
+    .optional(),
 });
 
 export const gradeSubmissionSchema = z.object({

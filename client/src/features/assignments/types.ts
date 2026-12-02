@@ -1,3 +1,18 @@
+export interface QuizQuestion {
+  _id: string
+  text: string
+  options: string[]
+  points: number
+}
+
+export interface QuizAnswerResult {
+  questionId: string
+  selectedIndex: number
+  correctIndex: number
+  isCorrect: boolean
+  pointsAwarded: number
+}
+
 export interface Assignment {
   _id: string
   title: string
@@ -5,7 +20,8 @@ export interface Assignment {
   courseId: string
   dueDate?: string
   maxScore: number
-  type: 'text' | 'code' | 'file'
+  type: 'text' | 'code' | 'file' | 'mcq'
+  questions?: QuizQuestion[]
   allowPeerReview: boolean
   isPublished: boolean
 }
@@ -24,6 +40,7 @@ export interface Submission {
     suggestions: string[]
   }
   plagiarismScore?: number
+  answers?: QuizAnswerResult[]
   status: 'submitted' | 'graded' | 'flagged'
 }
 

@@ -14,9 +14,17 @@ import {
 import { Card, CardContent } from '@/components/ui/Card'
 import { Badge, EmptyState, Skeleton } from '@/components/ui/Feedback'
 import { Button } from '@/components/ui/Button'
+import { getErrorMessage } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { fetchInstructorDashboard, fetchInstructorAssignments, createAssignment, type CreateAssignmentPayload } from './api'
 import type { InstructorAssignment } from './types'
+import {
+  McqQuestionBuilder,
+  emptyQuestion,
+  isQuestionValid,
+  toQuestionPayload,
+  type McqDraft,
+} from './McqQuestionBuilder'
 
 export function InstructorAssignmentsPage() {
   const queryClient = useQueryClient()
@@ -26,11 +34,15 @@ export function InstructorAssignmentsPage() {
   // Form states
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [assignmentType, setAssignmentType] = useState<'text' | 'code' | 'file'>('text')
+  const [assignmentType, setAssignmentType] = useState<'text' | 'code' | 'file' | 'mcq'>('text')
   const [dueDate, setDueDate] = useState('')
   const [maxScore, setMaxScore] = useState(100)
   const [isPeerReviewEnabled, setIsPeerReviewEnabled] = useState(false)
   const [aiEvaluationEnabled, setAiEvaluationEnabled] = useState(true)
+  const [questions, setQuestions] = useState<McqDraft[]>([emptyQuestion()])
+
+  const isMcq = assignmentType === 'mcq'
+  const mcqReady = !isMcq || (questions.length > 0 && questions.every(isQuestionValid))
 
   // Fetch instructor's courses
   const { data: dashboardData, isLoading: isDashboardLoading } = useQuery({
@@ -57,9 +69,10 @@ export function InstructorAssignmentsPage() {
         description,
         assignmentType,
         dueDate: dueDate ? new Date(dueDate).toISOString() : new Date(Date.now() + 7 * 86400000).toISOString(),
-        maxScore: Number(maxScore),
-        isPeerReviewEnabled,
-        aiEvaluationEnabled,
+        // For MCQ the server sums the question points, so maxScore is not sent.
+        ...(isMcq
+          ? { questions: toQuestionPayload(questions) }
+          : { maxScore: Number(maxScore), isPeerReviewEnabled, aiEvaluationEnabled }),
         isPublished: true,
       }
       return createAssignment(payload)
@@ -68,6 +81,8 @@ export function InstructorAssignmentsPage() {
       setShowCreateModal(false)
       setTitle('')
       setDescription('')
+      setAssignmentType('text')
+      setQuestions([emptyQuestion()])
       queryClient.invalidateQueries({ queryKey: ['instructor-assignments', activeCourseId] })
     },
   })
@@ -181,7 +196,7 @@ export function InstructorAssignmentsPage() {
       {/* Create Assignment Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <Card className="w-full max-w-lg shadow-float">
+          <Card className={`w-full shadow-float max-h-[90vh] overflow-y-auto ${isMcq ? 'max-w-2xl' : 'max-w-lg'}`}>
             <div className="p-6 space-y-4">
               <h2 className="text-xl font-bold text-foreground">Create Assignment</h2>
 
@@ -212,15 +227,17 @@ export function InstructorAssignmentsPage() {
                   <label className="block text-sm font-medium text-foreground mb-1">Type</label>
                   <select
                     value={assignmentType}
-                    onChange={(e) => setAssignmentType(e.target.value as 'text' | 'code' | 'file')}
+                    onChange={(e) => setAssignmentType(e.target.value as 'text' | 'code' | 'file' | 'mcq')}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none"
                   >
                     <option value="text">Text Response</option>
                     <option value="code">Source Code</option>
                     <option value="file">File Upload</option>
+                    <option value="mcq">MCQ Quiz (auto-graded)</option>
                   </select>
                 </div>
 
+                {!isMcq && (
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">Max Score</label>
                   <input
@@ -232,6 +249,7 @@ export function InstructorAssignmentsPage() {
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none"
                   />
                 </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">Due Date</label>
@@ -244,6 +262,17 @@ export function InstructorAssignmentsPage() {
                 </div>
               </div>
 
+              {isMcq && (
+                <>
+                  <McqQuestionBuilder questions={questions} onChange={setQuestions} />
+                  <p className="text-xs text-muted">
+                    Students are graded instantly when they submit — one attempt per student. Total
+                    marks are the sum of the question points.
+                  </p>
+                </>
+              )}
+
+              {!isMcq && (
               <div className="space-y-2 pt-2">
                 <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
                   <input
@@ -265,6 +294,11 @@ export function InstructorAssignmentsPage() {
                   <span>Enable Peer Reviews (students review 2 peers)</span>
                 </label>
               </div>
+              )}
+
+              {createMutation.isError && (
+                <p className="text-sm text-danger">{getErrorMessage(createMutation.error)}</p>
+              )}
 
               <div className="flex justify-end gap-3 pt-3">
                 <Button variant="secondary" onClick={() => setShowCreateModal(false)}>
@@ -272,7 +306,7 @@ export function InstructorAssignmentsPage() {
                 </Button>
                 <Button
                   onClick={() => createMutation.mutate()}
-                  disabled={createMutation.isPending || !title.trim()}
+                  disabled={createMutation.isPending || !title.trim() || !mcqReady}
                 >
                   {createMutation.isPending ? 'Creating…' : 'Create Assignment'}
                 </Button>

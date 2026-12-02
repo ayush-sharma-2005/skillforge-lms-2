@@ -116,17 +116,26 @@ export interface AssignmentRubric {
   description?: string
 }
 
+export interface McqQuestion {
+  _id?: string
+  text: string
+  options: string[]
+  correctIndex: number
+  points: number
+}
+
 export interface InstructorAssignment {
   _id: string
   course: string
   lesson?: { _id: string; title: string }
   title: string
   description: string
-  assignmentType: 'text' | 'code' | 'file'
+  assignmentType: 'text' | 'code' | 'file' | 'mcq'
   allowedLanguages?: string[]
   dueDate: string
   maxScore: number
   rubrics?: AssignmentRubric[]
+  questions?: McqQuestion[]
   similarityThreshold: number
   isPeerReviewEnabled: boolean
   peerReviewsPerSubmission: number

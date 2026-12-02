@@ -37,6 +37,14 @@ export interface ISubmissionGrade {
   gradedAt: Date;
 }
 
+export interface IMcqAnswer {
+  questionId: mongoose.Types.ObjectId;
+  selectedIndex: number;
+  correctIndex: number;
+  isCorrect: boolean;
+  pointsAwarded: number;
+}
+
 export interface ISubmission extends Document {
   assignment: mongoose.Types.ObjectId;
   course: mongoose.Types.ObjectId;
@@ -48,6 +56,7 @@ export interface ISubmission extends Document {
   similarityReport?: ISimilarityReport;
   aiEvaluation?: IAiEvaluation;
   grade?: ISubmissionGrade;
+  answers?: IMcqAnswer[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -178,6 +187,17 @@ const gradeSchema = new Schema<ISubmissionGrade>(
   { _id: false }
 );
 
+const mcqAnswerSchema = new Schema<IMcqAnswer>(
+  {
+    questionId: { type: Schema.Types.ObjectId, required: true },
+    selectedIndex: { type: Number, required: true, min: 0 },
+    correctIndex: { type: Number, required: true, min: 0 },
+    isCorrect: { type: Boolean, required: true },
+    pointsAwarded: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 const submissionSchema = new Schema<ISubmission>(
   {
     assignment: {
@@ -225,6 +245,10 @@ const submissionSchema = new Schema<ISubmission>(
     },
     grade: {
       type: gradeSchema,
+    },
+    answers: {
+      type: [mcqAnswerSchema],
+      default: undefined,
     },
   },
   {

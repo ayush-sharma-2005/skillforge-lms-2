@@ -8,7 +8,7 @@ const idOf = (ref: Ref): string => (ref && typeof ref === 'object' ? String(ref.
 
 interface ServerAssignment extends Omit<Assignment, 'courseId' | 'type' | 'allowPeerReview'> {
   course?: Ref
-  assignmentType?: 'text' | 'code'
+  assignmentType?: 'text' | 'code' | 'mcq'
   isPeerReviewEnabled?: boolean
 }
 
@@ -77,6 +77,15 @@ export async function fetchAssignment(
 
 export async function submitAssignment(id: string, content: string): Promise<{ submission: Submission }> {
   const res = await api.post<ServerSubmission>(`/assignments/${id}/submit`, { content })
+  return { submission: toSubmission(res) }
+}
+
+/** Submits MCQ answers; the server grades them instantly and returns the result. */
+export async function submitQuizAnswers(
+  id: string,
+  answers: { questionId: string; selectedIndex: number }[],
+): Promise<{ submission: Submission }> {
+  const res = await api.post<ServerSubmission>(`/assignments/${id}/submit`, { answers })
   return { submission: toSubmission(res) }
 }
 

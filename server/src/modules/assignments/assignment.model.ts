@@ -7,17 +7,26 @@ export interface IRubricItem {
   description?: string;
 }
 
+export interface IMcqQuestion {
+  _id?: mongoose.Types.ObjectId;
+  text: string;
+  options: string[];
+  correctIndex: number;
+  points: number;
+}
+
 export interface IAssignment extends Document {
   course: mongoose.Types.ObjectId;
   lesson?: mongoose.Types.ObjectId;
   instructor: mongoose.Types.ObjectId;
   title: string;
   description: string;
-  assignmentType: "text" | "code";
+  assignmentType: "text" | "code" | "mcq";
   allowedLanguages?: string[];
   dueDate: Date;
   maxScore: number;
   rubrics: IRubricItem[];
+  questions: IMcqQuestion[];
   similarityThreshold: number;
   isPeerReviewEnabled: boolean;
   peerReviewsPerSubmission: number;
@@ -43,6 +52,35 @@ const rubricItemSchema = new Schema<IRubricItem>(
     description: {
       type: String,
       trim: true,
+    },
+  },
+  { _id: true }
+);
+
+const mcqQuestionSchema = new Schema<IMcqQuestion>(
+  {
+    text: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    options: {
+      type: [String],
+      required: true,
+      validate: {
+        validator: (v: string[]) => Array.isArray(v) && v.length >= 2 && v.length <= 6,
+        message: "A question needs between 2 and 6 options",
+      },
+    },
+    correctIndex: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    points: {
+      type: Number,
+      default: 1,
+      min: 1,
     },
   },
   { _id: true }
@@ -79,7 +117,7 @@ const assignmentSchema = new Schema<IAssignment>(
     },
     assignmentType: {
       type: String,
-      enum: ["text", "code"],
+      enum: ["text", "code", "mcq"],
       default: "text",
       required: true,
     },
@@ -101,6 +139,10 @@ const assignmentSchema = new Schema<IAssignment>(
     },
     rubrics: {
       type: [rubricItemSchema],
+      default: [],
+    },
+    questions: {
+      type: [mcqQuestionSchema],
       default: [],
     },
     similarityThreshold: {

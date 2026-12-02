@@ -335,6 +335,17 @@ export function SubmissionReviewDetailPage() {
                 <Save className="size-4" />
                 {gradeMutation.isPending ? 'Saving…' : 'Save Grade Override'}
               </Button>
+
+              {gradeMutation.isError && (
+                <p className="text-sm font-medium text-danger">
+                  {getErrorMessage(gradeMutation.error)}
+                </p>
+              )}
+              {gradeSuccess && (
+                <p className="flex items-center gap-1.5 text-sm font-medium text-success">
+                  <CheckCircle2 className="size-4" /> Grade saved
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>

@@ -1,6 +1,6 @@
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardList, FileText, Code2, Paperclip, Calendar, Trophy } from 'lucide-react'
+import { ClipboardList, FileText, Code2, Paperclip, ListChecks, Calendar, Trophy } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { getErrorMessage } from '@/lib/api'
@@ -12,12 +12,14 @@ const typeIcons = {
   text: FileText,
   code: Code2,
   file: Paperclip,
+  mcq: ListChecks,
 }
 
 const typeLabels = {
   text: 'Text',
   code: 'Code',
   file: 'File Upload',
+  mcq: 'MCQ Quiz',
 }
 
 interface AssignmentWithSubmission {

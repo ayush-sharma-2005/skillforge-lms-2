@@ -7,6 +7,7 @@ import {
   Trophy,
   AlertTriangle,
   CheckCircle,
+  XCircle,
   Lightbulb,
   Users,
 } from 'lucide-react'
@@ -15,7 +16,7 @@ import { Badge, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Button } from '@/components/ui/Button'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate, formatRelative } from '@/lib/format'
-import { fetchAssignment, submitAssignment, fetchMyAssignedReviews } from './api'
+import { fetchAssignment, submitAssignment, submitQuizAnswers, fetchMyAssignedReviews } from './api'
 import type { Assignment, Submission, PeerReview } from './types'
 
 interface AssignmentDetailData {
@@ -28,6 +29,7 @@ export function AssignmentDetailPage() {
   const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>()
   const queryClient = useQueryClient()
   const [content, setContent] = useState('')
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({})
   const [now] = useState(() => Date.now())
 
   const {
@@ -75,6 +77,20 @@ export function AssignmentDetailPage() {
     },
   })
 
+  const quizMutation = useMutation({
+    mutationFn: async (answers: { questionId: string; selectedIndex: number }[]) => {
+      if (!assignmentId) throw new Error('Missing assignment ID')
+      return submitQuizAnswers(assignmentId, answers)
+    },
+    onSuccess: (res) => {
+      setQuizAnswers({})
+      queryClient.setQueryData<AssignmentDetailData | undefined>(
+        ['assignment-detail', assignmentId],
+        (old) => (old ? { ...old, submission: res.submission } : old),
+      )
+    },
+  })
+
   if (loading) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8 space-y-4">
@@ -105,6 +121,21 @@ export function AssignmentDetailPage() {
     assignment.dueDate && new Date(assignment.dueDate).getTime() < now,
   )
 
+  const isMcq = assignment.type === 'mcq'
+  const quizQuestions = assignment.questions ?? []
+  const allAnswered =
+    quizQuestions.length > 0 && quizQuestions.every((q) => quizAnswers[q._id] !== undefined)
+
+  const handleQuizSubmit = () => {
+    if (!allAnswered || quizMutation.isPending) return
+    quizMutation.mutate(
+      quizQuestions.flatMap((q) => {
+        const selectedIndex = quizAnswers[q._id]
+        return selectedIndex === undefined ? [] : [{ questionId: q._id, selectedIndex }]
+      }),
+    )
+  }
+
   const handleSubmit = () => {
     if (!content.trim() || submitMutation.isPending) return
     submitMutation.mutate(content)
@@ -125,7 +156,7 @@ export function AssignmentDetailPage() {
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <CardTitle className="text-xl">{assignment.title}</CardTitle>
-            <Badge tone="neutral">{assignment.type === 'code' ? 'Code' : assignment.type === 'file' ? 'File Upload' : 'Text'}</Badge>
+            <Badge tone="neutral">{assignment.type === 'code' ? 'Code' : assignment.type === 'file' ? 'File Upload' : assignment.type === 'mcq' ? 'MCQ Quiz' : 'Text'}</Badge>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -156,7 +187,66 @@ export function AssignmentDetailPage() {
       </Card>
 
       {/* Submission area */}
-      {!submission ? (
+      {!submission && isMcq ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Quiz · {quizQuestions.length} questions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {isOverdue && (
+              <div className="flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+                <AlertTriangle size={14} />
+                This assignment is past its due date.
+              </div>
+            )}
+            <p className="text-xs text-muted">
+              You get one attempt. Your score is shown immediately after you submit.
+            </p>
+
+            {quizQuestions.map((q, qi) => (
+              <fieldset key={q._id} className="space-y-2">
+                <legend className="text-sm font-semibold text-foreground">
+                  {qi + 1}. {q.text}{' '}
+                  <span className="font-normal text-muted">
+                    ({q.points} {q.points === 1 ? 'pt' : 'pts'})
+                  </span>
+                </legend>
+                {q.options.map((opt, oi) => (
+                  <label
+                    key={oi}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                      quizAnswers[q._id] === oi
+                        ? 'border-primary bg-primary/5 text-foreground'
+                        : 'border-border text-foreground hover:bg-surface-muted'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={`q-${q._id}`}
+                      checked={quizAnswers[q._id] === oi}
+                      onChange={() => setQuizAnswers((prev) => ({ ...prev, [q._id]: oi }))}
+                      className="size-4"
+                    />
+                    {opt}
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+
+            {quizMutation.isError && (
+              <p className="text-sm text-danger">{getErrorMessage(quizMutation.error)}</p>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-muted">
+                {Object.keys(quizAnswers).length} / {quizQuestions.length} answered
+              </span>
+              <Button onClick={handleQuizSubmit} disabled={quizMutation.isPending || !allAnswered} size="sm">
+                {quizMutation.isPending ? 'Grading…' : 'Submit Quiz'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : !submission ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Your Submission</CardTitle>
@@ -216,9 +306,56 @@ export function AssignmentDetailPage() {
               <p className="text-xs text-muted">
                 Submitted {formatRelative(submission.submittedAt)}
               </p>
-              <pre className="whitespace-pre-wrap break-words rounded-lg bg-surface-muted p-3 text-sm text-foreground font-mono border border-border">
-                {submission.content}
-              </pre>
+              {isMcq && submission.answers ? (
+                <div className="space-y-5">
+                  {quizQuestions.map((q, qi) => {
+                    const result = submission.answers?.find((a) => a.questionId === q._id)
+                    return (
+                      <div key={q._id} className="space-y-2">
+                        <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+                          {result?.isCorrect ? (
+                            <CheckCircle size={16} className="mt-0.5 shrink-0 text-success" />
+                          ) : (
+                            <XCircle size={16} className="mt-0.5 shrink-0 text-danger" />
+                          )}
+                          <span>
+                            {qi + 1}. {q.text}{' '}
+                            <span className="font-normal text-muted">
+                              ({result?.pointsAwarded ?? 0} / {q.points})
+                            </span>
+                          </span>
+                        </p>
+                        <ul className="space-y-1 pl-6">
+                          {q.options.map((opt, oi) => {
+                            const isCorrectOption = result?.correctIndex === oi
+                            const isMyWrongPick = result?.selectedIndex === oi && !result.isCorrect
+                            return (
+                              <li
+                                key={oi}
+                                className={`rounded-md px-2.5 py-1.5 text-sm ${
+                                  isCorrectOption
+                                    ? 'bg-success/10 text-success font-medium'
+                                    : isMyWrongPick
+                                      ? 'bg-danger/10 text-danger'
+                                      : 'text-muted'
+                                }`}
+                              >
+                                {opt}
+                                {isCorrectOption && ' — correct answer'}
+                                {result?.selectedIndex === oi && ' — your answer'}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <pre className="whitespace-pre-wrap break-words rounded-lg bg-surface-muted p-3 text-sm text-foreground font-mono border border-border">
+                  {submission.content}
+                </pre>
+              )}
 
               {/* Score */}
               {submission.status === 'graded' && submission.score !== undefined && (
@@ -233,7 +370,7 @@ export function AssignmentDetailPage() {
               {/* Instructor feedback */}
               {submission.feedback && (
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-muted uppercase tracking-wide">Instructor Feedback</p>
+                  <p className="text-xs font-semibold text-muted uppercase tracking-wide">{isMcq ? 'Result' : 'Instructor Feedback'}</p>
                   <p className="text-sm text-foreground leading-relaxed">{submission.feedback}</p>
                 </div>
               )}

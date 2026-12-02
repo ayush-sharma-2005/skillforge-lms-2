@@ -21,6 +21,15 @@ import { asyncHandler } from "../../utils/asyncHandler";
 import { ApiError } from "../../utils/ApiError";
 import type { AuthRequest } from "../../middlewares/auth.middleware";
 
+// Students must never receive the answer key of an MCQ quiz before they submit.
+function stripAnswerKey(assignment: any) {
+  const obj = typeof assignment?.toObject === "function" ? assignment.toObject() : { ...assignment };
+  if (Array.isArray(obj.questions)) {
+    obj.questions = obj.questions.map(({ correctIndex: _hidden, ...rest }: any) => rest);
+  }
+  return obj;
+}
+
 // CREATE ASSIGNMENT — Instructor of course or Admin
 export const createAssignment = asyncHandler(async (req, res: Response) => {
   const authReq = req as AuthRequest;
@@ -40,6 +49,7 @@ export const createAssignment = asyncHandler(async (req, res: Response) => {
     dueDate,
     maxScore = 100,
     rubrics = [],
+    questions = [],
     similarityThreshold = 40,
     isPeerReviewEnabled = false,
     peerReviewsPerSubmission = 2,
@@ -66,6 +76,14 @@ export const createAssignment = asyncHandler(async (req, res: Response) => {
     }
   }
 
+  // MCQ quizzes are graded automatically: the total is the sum of the question points,
+  // and AI evaluation / peer review do not apply to them.
+  const isMcq = assignmentType === "mcq";
+  const quizQuestions = isMcq ? questions : [];
+  const finalMaxScore = isMcq
+    ? quizQuestions.reduce((sum, q) => sum + q.points, 0)
+    : maxScore;
+
   const assignment = await Assignment.create({
     course: courseId,
     lesson: lessonId || undefined,
@@ -75,13 +93,14 @@ export const createAssignment = asyncHandler(async (req, res: Response) => {
     assignmentType,
     allowedLanguages: allowedLanguages || [],
     dueDate: new Date(dueDate),
-    maxScore,
+    maxScore: finalMaxScore,
     rubrics,
+    questions: quizQuestions,
     similarityThreshold,
-    isPeerReviewEnabled,
+    isPeerReviewEnabled: isMcq ? false : isPeerReviewEnabled,
     peerReviewsPerSubmission,
     peerReviewDeadline: peerReviewDeadline ? new Date(peerReviewDeadline) : undefined,
-    aiEvaluationEnabled,
+    aiEvaluationEnabled: isMcq ? false : aiEvaluationEnabled,
     isPublished,
   });
 
@@ -134,7 +153,7 @@ export const getAssignmentsByCourse = asyncHandler(async (req, res: Response) =>
 
   res.status(200).json({
     success: true,
-    data: assignments,
+    data: isInstructor || isAdmin ? assignments : assignments.map(stripAnswerKey),
   });
 });
 
@@ -164,10 +183,13 @@ export const getAssignmentById = asyncHandler(async (req, res: Response) => {
     });
   }
 
+  const canSeeAnswerKey =
+    assignment.instructor.toString() === userId || authReq.userRole === "admin";
+
   res.status(200).json({
     success: true,
     data: {
-      assignment,
+      assignment: canSeeAnswerKey ? assignment : stripAnswerKey(assignment),
       mySubmission,
     },
   });
@@ -195,6 +217,28 @@ export const updateAssignment = asyncHandler(async (req, res: Response) => {
   }
 
   const updates = req.body as UpdateAssignmentInput;
+
+  // Changing the quiz after students have answered it would make their stored results meaningless.
+  const changesQuiz =
+    updates.questions !== undefined ||
+    (updates.assignmentType !== undefined && updates.assignmentType !== assignment.assignmentType);
+  if (changesQuiz && (await Submission.exists({ assignment: assignmentId }))) {
+    throw new ApiError(409, "Questions or assignment type cannot be changed after students have submitted");
+  }
+
+  const finalType = updates.assignmentType ?? assignment.assignmentType;
+  if (finalType === "mcq") {
+    const finalQuestions = updates.questions ?? assignment.questions;
+    if (!finalQuestions || finalQuestions.length === 0) {
+      throw new ApiError(400, "An MCQ assignment needs at least one question");
+    }
+    if (updates.questions) {
+      updates.maxScore = updates.questions.reduce((sum, q) => sum + q.points, 0);
+    }
+    updates.aiEvaluationEnabled = false;
+    updates.isPeerReviewEnabled = false;
+  }
+
   if (updates.dueDate) {
     updates.dueDate = new Date(updates.dueDate) as any;
   }
@@ -280,7 +324,113 @@ export const submitAssignment = asyncHandler(async (req, res: Response) => {
     throw new ApiError(400, "The due date for this assignment has passed");
   }
 
-  const { content, language } = req.body as SubmitAssignmentInput;
+  const { content, language, answers } = req.body as SubmitAssignmentInput;
+
+  // ── MCQ quiz: graded instantly and deterministically, no AI needed ──
+  if (assignment.assignmentType === "mcq") {
+    const questions = assignment.questions ?? [];
+    if (questions.length === 0) {
+      throw new ApiError(400, "This quiz has no questions yet");
+    }
+
+    // One attempt only, otherwise students could retry until they hit the answer key.
+    const alreadySubmitted = await Submission.exists({
+      assignment: assignment._id,
+      student: userId,
+    });
+    if (alreadySubmitted) {
+      throw new ApiError(409, "You have already submitted this quiz");
+    }
+
+    const chosen = new Map<string, number>();
+    for (const a of answers ?? []) {
+      if (chosen.has(a.questionId)) {
+        throw new ApiError(400, "Each question can only be answered once");
+      }
+      chosen.set(a.questionId, a.selectedIndex);
+    }
+    if (chosen.size !== questions.length) {
+      throw new ApiError(400, `Please answer all ${questions.length} questions before submitting`);
+    }
+
+    let score = 0;
+    let correctCount = 0;
+    const gradedAnswers: {
+      questionId: mongoose.Types.ObjectId;
+      selectedIndex: number;
+      correctIndex: number;
+      isCorrect: boolean;
+      pointsAwarded: number;
+    }[] = [];
+    const summaryLines: string[] = [];
+
+    questions.forEach((q, i) => {
+      const qid = String(q._id);
+      const selectedIndex = chosen.get(qid);
+      if (selectedIndex === undefined) {
+        throw new ApiError(400, "Answer refers to a question that is not part of this quiz");
+      }
+      if (selectedIndex >= q.options.length) {
+        throw new ApiError(400, "Selected option is out of range");
+      }
+
+      const isCorrect = selectedIndex === q.correctIndex;
+      const pointsAwarded = isCorrect ? q.points : 0;
+      score += pointsAwarded;
+      if (isCorrect) correctCount += 1;
+
+      gradedAnswers.push({
+        questionId: q._id as mongoose.Types.ObjectId,
+        selectedIndex,
+        correctIndex: q.correctIndex,
+        isCorrect,
+        pointsAwarded,
+      });
+
+      summaryLines.push(
+        `Q${i + 1}. ${q.text}\n    Answer: ${q.options[selectedIndex]} ${
+          isCorrect ? "(correct)" : `(wrong — correct: ${q.options[q.correctIndex]})`
+        }`
+      );
+    });
+
+    let quizSubmission;
+    try {
+      quizSubmission = await Submission.create({
+        assignment: assignment._id,
+        course: assignment.course,
+        student: userId,
+        content: summaryLines.join("\n"),
+        submittedAt: new Date(),
+        status: "graded",
+        answers: gradedAnswers,
+        grade: {
+          score,
+          feedback: `Auto-graded: ${correctCount} of ${questions.length} questions correct.`,
+          rubricScores: [],
+          gradedBy: assignment.instructor,
+          gradedAt: new Date(),
+        },
+      });
+    } catch (err: any) {
+      // Two simultaneous requests: the unique (assignment, student) index lets only one through.
+      if (err?.code === 11000) {
+        throw new ApiError(409, "You have already submitted this quiz");
+      }
+      throw err;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Quiz submitted and graded instantly",
+      data: quizSubmission,
+    });
+    return;
+  }
+
+  if (!content || content.length < 10) {
+    throw new ApiError(400, "Submission content must be at least 10 characters");
+  }
 
   if (assignment.assignmentType === "code" && assignment.allowedLanguages && assignment.allowedLanguages.length > 0) {
     if (!language || !assignment.allowedLanguages.includes(language.toLowerCase())) {
@@ -497,6 +647,10 @@ export const triggerPlagiarismCheck = asyncHandler(async (req, res: Response) =>
     throw new ApiError(403, "Access denied");
   }
 
+  if (assignment?.assignmentType === "mcq") {
+    throw new ApiError(400, "MCQ quizzes are graded automatically and have no plagiarism check");
+  }
+
   const report = await runPlagiarismCheck(submission._id);
 
   res.status(200).json({
@@ -522,6 +676,10 @@ export const triggerAiEvaluation = asyncHandler(async (req, res: Response) => {
   const isAdmin = authReq.userRole === "admin";
   if (!isOwner && !isAdmin) {
     throw new ApiError(403, "Access denied");
+  }
+
+  if (assignment?.assignmentType === "mcq") {
+    throw new ApiError(400, "MCQ quizzes are graded automatically and are not AI-evaluated");
   }
 
   const evaluation = await evaluateSubmissionWithAi(submission._id.toString());

@@ -204,7 +204,8 @@ export interface CreateAssignmentPayload {
   lessonId?: string
   title: string
   description: string
-  assignmentType?: 'text' | 'code' | 'file'
+  assignmentType?: 'text' | 'code' | 'file' | 'mcq'
+  questions?: { text: string; options: string[]; correctIndex: number; points: number }[]
   dueDate: string
   maxScore?: number
   rubrics?: { criterion: string; maxPoints: number; description?: string }[]
@@ -223,8 +224,14 @@ export function createAssignment(input: CreateAssignmentPayload): Promise<Instru
   return api.post<InstructorAssignment>('/assignments', input)
 }
 
-export function fetchAssignmentSubmissions(assignmentId: string): Promise<SubmissionsListResponse> {
-  return api.get<SubmissionsListResponse>(`/assignments/${assignmentId}/submissions`)
+export async function fetchAssignmentSubmissions(assignmentId: string): Promise<SubmissionsListResponse> {
+  // The server responds with { success, count, data: Submission[] } and the api client
+  // unwraps `data`, so we receive the array itself, not { submissions, count }.
+  const result = await api.get<InstructorSubmissionDetail[] | SubmissionsListResponse>(
+    `/assignments/${assignmentId}/submissions`,
+  )
+  if (Array.isArray(result)) return { submissions: result, count: result.length }
+  return result
 }
 
 export function fetchSubmissionDetail(submissionId: string): Promise<InstructorSubmissionDetail> {
