@@ -33,7 +33,7 @@ const getJwtSecret = (): string => {
   return secret;
 };
 
-const setAuthCookie = (res: Response, userId: string): void => {
+export const setAuthCookie = (res: Response, userId: string): void => {
   const token = jwt.sign(
     { sub: userId },
     getJwtSecret(),

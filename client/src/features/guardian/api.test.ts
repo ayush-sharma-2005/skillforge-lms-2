@@ -9,7 +9,7 @@ import {
   revokeGuardian,
   updateGuardianPermissions,
 } from './api'
-import { buildInviteLink, extractInviteToken } from './helpers'
+import { buildAccessLink, buildInviteLink, extractInviteToken } from './helpers'
 
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn() },
@@ -72,6 +72,9 @@ describe('guardian api', () => {
 describe('invite helpers', () => {
   it('builds the invite link without a double slash', () => {
     expect(buildInviteLink('tok1', 'http://localhost:5173/')).toBe('http://localhost:5173/guardian/accept/tok1')
+    expect(buildAccessLink('tok1', 'parent@gmail.com', 'http://localhost:5173/')).toBe(
+      'http://localhost:5173/guardian/access?email=parent%40gmail.com&code=tok1',
+    )
   })
 
   it('reads the code from a full link, a link with a query, or a bare code', () => {

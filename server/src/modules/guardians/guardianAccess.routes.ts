@@ -8,16 +8,21 @@ import {
   revokeGuardianAccess,
   getGuardianStudents,
   getStudentProgressForGuardian,
+  accessWithInviteCode,
 } from "./guardianAccess.controller";
 
 import { authenticate } from "../../middlewares/auth.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import {
+  guardianAccessSchema,
   inviteGuardianSchema,
   updateGuardianPermissionsSchema,
 } from "./guardianAccess.validation";
 
 const router = Router();
+
+// Public: parent signs in with email + invite code (everything below needs a login)
+router.post("/access", validate(guardianAccessSchema), accessWithInviteCode);
 
 router.use(authenticate);
 

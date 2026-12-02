@@ -109,6 +109,8 @@ describe('MyGuardiansPage', () => {
         permissions: perms,
       }),
     )
-    expect(await screen.findByDisplayValue(/guardian\/accept\/tok123/)).toBeTruthy()
+    // Parent access link (email + code prefilled) and the bare invite code
+    expect(await screen.findByDisplayValue(/guardian\/access\?email=mom%40x\.com&code=tok123/)).toBeTruthy()
+    expect(screen.getByDisplayValue('tok123')).toBeTruthy()
   })
 })

@@ -31,7 +31,7 @@ export const getInstructorDashboard = async (
     const courses = await Course.find({
       instructor: instructorObjectId,
     })
-      .select("title price category level isPublished createdAt")
+      .select("title thumbnail price category level isPublished createdAt")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -66,6 +66,7 @@ export const getInstructorDashboard = async (
     const courseData = courses.map((course) => ({
       courseId: String(course._id),
       title: course.title,
+      thumbnail: course.thumbnail,
       price: course.price,
       category: course.category,
       level: course.level,

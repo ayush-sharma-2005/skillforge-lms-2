@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Lock } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { buttonClasses } from '@/components/ui/buttonStyles'
@@ -266,6 +266,12 @@ export function LessonPage() {
                 </Select>
               )}
             </CardContent>
+            <div className="border-t border-border p-3">
+              <Link to={`/courses/${courseId}/assignments`} className={buttonClasses({ variant: 'secondary', fullWidth: true })}>
+                <ClipboardList className="size-4" aria-hidden="true" />
+                Assignments
+              </Link>
+            </div>
             <div className="max-h-[60vh] overflow-y-auto border-t border-border">
               <LessonList courseId={courseId} lessons={list} completedIds={completedIds} activeLessonId={lesson._id} lang={lang} compact />
             </div>

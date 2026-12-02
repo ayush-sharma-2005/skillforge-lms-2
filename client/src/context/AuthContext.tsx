@@ -10,6 +10,8 @@ interface AuthContextValue {
   login: (input: { email: string; password: string }) => Promise<User>
   register: (input: { name: string; email: string; password: string; role?: UserRole }) => Promise<User>
   oauthLogin: (input: { provider: 'google' | 'github'; email: string; name: string; role?: UserRole }) => Promise<User>
+  /** Parent/guardian sign-in with the invited email and the invite code (no password). */
+  guardianAccess: (input: { email: string; code: string }) => Promise<User>
   refreshUser: () => Promise<User | null>
   logout: () => Promise<void>
 }
@@ -62,6 +64,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user
   }, [])
 
+  const guardianAccess = useCallback<AuthContextValue['guardianAccess']>(async (input) => {
+    const data = await api.post<AuthResponse>('/guardians/access', input)
+    setUser(data.user)
+    return data.user
+  }, [])
+
   const refreshUser = useCallback(async () => {
     try {
       const data = await api.get<AuthResponse>('/users/profile')
@@ -83,8 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const value = useMemo(
-    () => ({ user, loading, login, register, oauthLogin, refreshUser, logout }),
-    [user, loading, login, register, oauthLogin, refreshUser, logout],
+    () => ({ user, loading, login, register, oauthLogin, guardianAccess, refreshUser, logout }),
+    [user, loading, login, register, oauthLogin, guardianAccess, refreshUser, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

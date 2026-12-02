@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { Badge, EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate, formatRelative } from '@/lib/format'
-import { fetchCourseAssignments, fetchSubmissionDetail } from './api'
+import { fetchCourseAssignments, fetchAssignment } from './api'
 import type { Assignment, Submission } from './types'
 
 const typeIcons = {
@@ -41,7 +41,7 @@ export function AssignmentsPage() {
       return Promise.all(
         assignments.map(async (assignment) => {
           try {
-            const { submission } = await fetchSubmissionDetail(assignment._id)
+            const { submission } = await fetchAssignment(assignment._id)
             return { assignment, submission }
           } catch {
             return { assignment, submission: null }

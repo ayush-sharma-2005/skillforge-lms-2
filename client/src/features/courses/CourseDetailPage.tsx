@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
   Award,
+  ClipboardList,
   CheckCircle2,
   Clock,
   FileText,
@@ -25,6 +26,7 @@ import { Badge, ErrorState, Progress, Skeleton } from '@/components/ui/Feedback'
 import { Select } from '@/components/ui/Select'
 import { Tabs } from '@/components/ui/Tabs'
 import { useAuth } from '@/context/AuthContext'
+import { useIssueCertificate } from '@/features/certificates/useIssueCertificate'
 import { LessonList } from '@/features/lessons/LessonList'
 import { lessonHref } from '@/features/lessons/links'
 import { ResourcesList } from '@/features/resources/ResourcesList'
@@ -69,10 +71,14 @@ export function CourseDetailPage() {
   const isOwner = Boolean(user && course.data && course.data.instructor?._id === user.id)
   const isEnrolled = (enrollments.data ?? []).some((e) => e.course?._id === courseId)
   const canViewLessons = isEnrolled || isOwner || user?.role === 'admin'
+  // Only student accounts can enroll; instructors and admins manage courses.
+  const canEnroll = user?.role === 'student'
 
   const lessons = useCourseLessons(courseId, canViewLessons, lang ?? undefined)
   const progress = useCourseProgress(courseId, isEnrolled)
   const enroll = useEnroll(courseId ?? '')
+  const navigate = useNavigate()
+  const issueCertificate = useIssueCertificate(courseId ?? '')
   const pay = usePayForCourse(courseId ?? '', { name: user?.name, email: user?.email }, course.data?.title)
 
   // Paid courses create a pending enrollment; remember it so we can explain what is happening.
@@ -102,6 +108,16 @@ export function CourseDetailPage() {
   }
 
   const c = course.data
+
+  const onGetCertificate = async () => {
+    try {
+      await issueCertificate.mutateAsync()
+      toast.success('Your certificate is ready!')
+      navigate('/certificates')
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not create your certificate'))
+    }
+  }
 
   const startPayment = async () => {
     setEnrollError(null)
@@ -310,6 +326,12 @@ export function CourseDetailPage() {
                 </div>
               )}
 
+              {isEnrolled && progress.data && progress.data.totalLessons > 0 && progress.data.percentage >= 100 && (
+                <Button size="lg" fullWidth variant="secondary" loading={issueCertificate.isPending} onClick={() => void onGetCertificate()}>
+                  <Award className="size-5" aria-hidden="true" /> Get your certificate
+                </Button>
+              )}
+
               {isOwner ? (
                 <p className="flex items-start gap-2 rounded-xl bg-surface-muted p-3 text-sm text-muted">
                   <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> This is your course. You can preview every lesson below.
@@ -327,6 +349,10 @@ export function CourseDetailPage() {
                     No lessons yet
                   </Button>
                 )
+              ) : !canEnroll ? (
+                <p className="flex items-start gap-2 rounded-xl bg-surface-muted p-3 text-sm text-muted">
+                  <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Only student accounts can enroll in courses. Sign in with a student account to take this course.
+                </p>
               ) : awaitingPayment ? (
                 <div className="space-y-3">
                   <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="status">
@@ -341,6 +367,13 @@ export function CourseDetailPage() {
                 <Button size="lg" fullWidth loading={enroll.isPending || pay.isPending} onClick={() => void onEnroll()}>
                   {c.price > 0 ? `Enroll for ${formatPrice(c.price)}` : 'Enroll for free'}
                 </Button>
+              )}
+
+              {canViewLessons && (
+                <Link to={`/courses/${c._id}/assignments`} className={buttonClasses({ variant: 'secondary', size: 'lg', fullWidth: true })}>
+                  <ClipboardList className="size-5" aria-hidden="true" />
+                  Assignments
+                </Link>
               )}
 
               {enrollError && (

@@ -72,9 +72,13 @@ const admin: NavItem[] = [
   { label: 'Profile & Settings', to: '/profile', icon: User },
 ]
 
+// Parents/guardians signed in with an invite code only ever see their students.
+const guardian: NavItem[] = [{ label: 'My students', to: '/guardian', icon: Eye }]
+
 export const navByRole: Record<UserRole, NavItem[]> = {
   student,
   instructor,
   org_admin: orgAdmin,
   admin,
+  guardian,
 }

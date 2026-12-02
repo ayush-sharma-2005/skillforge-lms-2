@@ -15,7 +15,7 @@ import { applyServerError } from '@/features/auth/authForm'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { fetchMyGuardians, inviteGuardian, revokeGuardian, updateGuardianPermissions } from './api'
-import { buildInviteLink, PERMISSION_OPTIONS, RELATIONSHIP_OPTIONS } from './helpers'
+import { buildAccessLink, PERMISSION_OPTIONS, RELATIONSHIP_OPTIONS } from './helpers'
 import type { GuardianLink, GuardianPermissions, InviteInput, InviteResult, LinkStatus } from './types'
 
 const schema = z.object({
@@ -42,25 +42,35 @@ const STATUS_TONE: Record<LinkStatus, 'success' | 'warning' | 'danger' | 'neutra
   revoked: 'danger',
 }
 
-async function copyText(text: string): Promise<void> {
+async function copyText(text: string, what: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
-    toast.success('Invite link copied')
+    toast.success(`${what} copied`)
   } catch {
-    toast.error('Could not copy. Select the link and copy it by hand.')
+    toast.error('Could not copy. Select the text and copy it by hand.')
   }
 }
 
-function InviteLinkBox({ token }: { token: string }) {
-  const link = buildInviteLink(token, window.location.origin)
+function InviteLinkBox({ token, email }: { token: string; email: string }) {
+  const link = buildAccessLink(token, email, window.location.origin)
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <div className="flex-1">
-        <Field label="Invite link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <Field label="Parent access link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+        <Button type="button" variant="secondary" size="lg" onClick={() => void copyText(link, 'Access link')}>
+          <Copy className="size-4" aria-hidden="true" /> Copy link
+        </Button>
       </div>
-      <Button type="button" variant="secondary" size="lg" onClick={() => void copyText(link)}>
-        <Copy className="size-4" aria-hidden="true" /> Copy link
-      </Button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <Field label="Invite code" readOnly value={token} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+        <Button type="button" variant="secondary" size="lg" onClick={() => void copyText(token, 'Invite code')}>
+          <Copy className="size-4" aria-hidden="true" /> Copy code
+        </Button>
+      </div>
     </div>
   )
 }
@@ -97,7 +107,7 @@ function LinkCard({ link, busy, onPermission, onRevoke, onReinvite }: LinkCardPr
           {link.status === 'revoked' && link.revokedAt ? `, revoked ${formatDate(link.revokedAt)}` : ''}
         </p>
 
-        {link.status === 'pending' && <InviteLinkBox token={link.inviteToken} />}
+        {link.status === 'pending' && <InviteLinkBox token={link.inviteToken} email={link.guardianEmail} />}
 
         {isOpen && (
           <fieldset disabled={busy}>
@@ -307,9 +317,9 @@ export function MyGuardiansPage() {
               Invite ready for {lastInvite.guardianEmail}
             </p>
             <p className="text-sm text-muted">
-              We do not send emails yet. Copy this link and send it to them yourself (WhatsApp, SMS or email). They need to sign in or create an account first.
+              We do not send emails yet. Send them the link (or the invite code) yourself on WhatsApp, SMS or email. They do not need a SkillForge account: they open the link with this email and see only what you allow.
             </p>
-            <InviteLinkBox token={lastInvite.inviteToken} />
+            <InviteLinkBox token={lastInvite.inviteToken} email={lastInvite.guardianEmail} />
           </CardContent>
         </Card>
       )}

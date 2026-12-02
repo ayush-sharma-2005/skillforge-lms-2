@@ -11,6 +11,9 @@ import {
   Layers,
   Sparkles,
   AlertCircle,
+  Pencil,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -34,11 +37,15 @@ interface InstructorLearningPathsResponse {
           isPublished?: boolean
         }
         order: number
-        prerequisites?: string[]
+        prerequisites?: Array<string | { _id: string }>
       }>
     }
   >
 }
+
+type PathItem = InstructorLearningPathsResponse['learningPaths'][number]
+
+const idOf = (ref: string | { _id: string }): string => (typeof ref === 'string' ? ref : ref._id)
 
 export function InstructorPathsPage() {
   const queryClient = useQueryClient()
@@ -47,6 +54,13 @@ export function InstructorPathsPage() {
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('Web Development')
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner')
+  const [thumbnail, setThumbnail] = useState('')
+  // When set, the popup edits this path instead of creating a new one
+  const [editingId, setEditingId] = useState<string | null>(null)
+  // Prerequisites already saved on the path being edited (kept when saving)
+  const [savedPrereqs, setSavedPrereqs] = useState<Record<string, string[]>>({})
+  // Titles of courses already in the path (they may not be in the instructor's own list)
+  const [pathCourseTitles, setPathCourseTitles] = useState<Record<string, string>>({})
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -88,38 +102,95 @@ export function InstructorPathsPage() {
     onError: (err) => toast.error(getErrorMessage(err)),
   })
 
-  // Create mutation
-  const createMutation = useMutation({
+  const resetForm = () => {
+    setShowModal(false)
+    setEditingId(null)
+    setTitle('')
+    setDescription('')
+    setCategory('Web Development')
+    setLevel('beginner')
+    setThumbnail('')
+    setSelectedCourseIds([])
+    setSavedPrereqs({})
+    setPathCourseTitles({})
+    setErrorMsg(null)
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setShowModal(true)
+  }
+
+  const openEdit = (lp: PathItem) => {
+    const ordered = [...(lp.courses ?? [])].sort((a, b) => a.order - b.order)
+    setEditingId(lp._id)
+    setTitle(lp.title)
+    setDescription(lp.description)
+    setCategory(lp.category)
+    setLevel(lp.level)
+    setThumbnail(lp.thumbnail ?? '')
+    setSelectedCourseIds(ordered.map((c) => c.course._id))
+    setSavedPrereqs(Object.fromEntries(ordered.map((c) => [c.course._id, (c.prerequisites ?? []).map(idOf)])))
+    setPathCourseTitles(Object.fromEntries(ordered.map((c) => [c.course._id, c.course.title])))
+    setErrorMsg(null)
+    setShowModal(true)
+  }
+
+  // Create or update mutation
+  const saveMutation = useMutation({
     mutationFn: async () => {
+      // Keep each course's saved prerequisites, but only those that still come before it
       const coursesPayload = selectedCourseIds.map((courseId, idx) => ({
         course: courseId,
         order: idx + 1,
-        prerequisites: [],
+        prerequisites: (savedPrereqs[courseId] ?? []).filter((p) => selectedCourseIds.indexOf(p) >= 0 && selectedCourseIds.indexOf(p) < idx),
       }))
 
-      return request<{ learningPath: LearningPath }>('/api/learning-paths', {
-        method: 'POST',
-        // request() already JSON-encodes the body; do not stringify it twice.
-        body: {
-          title,
-          description,
-          category,
-          level,
-          courses: coursesPayload,
-        },
-      })
+      const body = {
+        title,
+        description,
+        category,
+        level,
+        ...(thumbnail.trim() ? { thumbnail: thumbnail.trim() } : {}),
+        courses: coursesPayload,
+      }
+
+      // request() already JSON-encodes the body; do not stringify it twice.
+      return editingId
+        ? request<{ learningPath: LearningPath }>(`/api/learning-paths/${editingId}`, { method: 'PATCH', body })
+        : request<{ learningPath: LearningPath }>('/api/learning-paths', { method: 'POST', body })
     },
     onSuccess: () => {
-      toast.success('Learning path created successfully!')
-      setShowModal(false)
-      setTitle('')
-      setDescription('')
-      setSelectedCourseIds([])
-      setErrorMsg(null)
+      toast.success(editingId ? 'Learning path updated' : 'Learning path created successfully!')
+      resetForm()
       queryClient.invalidateQueries({ queryKey: pathsQueryKey })
+      queryClient.invalidateQueries({ queryKey: ['learning-paths'] })
     },
     onError: (err) => setErrorMsg(getErrorMessage(err)),
   })
+
+  const moveCourse = (index: number, direction: -1 | 1) => {
+    setSelectedCourseIds((prev) => {
+      const target = index + direction
+      if (target < 0 || target >= prev.length) return prev
+      const next = [...prev]
+      const a = next[index]
+      const b = next[target]
+      if (a === undefined || b === undefined) return prev
+      next[index] = b
+      next[target] = a
+      return next
+    })
+  }
+
+  // Courses to choose from: the instructor's own, plus any already in the path
+  const pickerCourses = [
+    ...instructorCourses.map((c) => ({ id: c.courseId, title: c.title })),
+    ...Object.entries(pathCourseTitles)
+      .filter(([id]) => !instructorCourses.some((c) => c.courseId === id))
+      .map(([id, t]) => ({ id, title: t })),
+  ]
+  const titleOf = (id: string) => pickerCourses.find((c) => c.id === id)?.title ?? 'Course'
 
   const toggleCourseSelection = (courseId: string) => {
     setSelectedCourseIds((prev) =>
@@ -138,7 +209,7 @@ export function InstructorPathsPage() {
       return
     }
     setErrorMsg(null)
-    createMutation.mutate()
+    saveMutation.mutate()
   }
 
   return (
@@ -152,7 +223,7 @@ export function InstructorPathsPage() {
           </p>
         </div>
 
-        <Button onClick={() => setShowModal(true)}>
+        <Button onClick={openCreate}>
           <Plus className="size-4" /> Create Learning Path
         </Button>
       </div>
@@ -174,7 +245,7 @@ export function InstructorPathsPage() {
           title="No Learning Paths Created"
           description="Create structured curricula by sequencing your courses into guided career paths."
           action={
-            <Button onClick={() => setShowModal(true)}>
+            <Button onClick={openCreate}>
               <Plus className="size-4" /> Create Your First Path
             </Button>
           }
@@ -220,6 +291,10 @@ export function InstructorPathsPage() {
                     Preview
                   </Link>
 
+                  <Button variant="secondary" size="sm" onClick={() => openEdit(lp)}>
+                    <Pencil className="size-3.5" /> Edit
+                  </Button>
+
                   <Button
                     variant="secondary"
                     size="sm"
@@ -262,10 +337,10 @@ export function InstructorPathsPage() {
           <Card className="w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-float">
             <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
-                <h2 className="text-xl font-bold text-foreground">Create New Learning Path</h2>
+                <h2 className="text-xl font-bold text-foreground">{editingId ? 'Edit Learning Path' : 'Create New Learning Path'}</h2>
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
+                  onClick={resetForm}
                   className="rounded-lg p-1 text-muted hover:bg-surface-muted"
                 >
                   ✕
@@ -319,6 +394,14 @@ export function InstructorPathsPage() {
                 </Select>
               </div>
 
+              <Field
+                label="Thumbnail Image URL (optional)"
+                type="url"
+                placeholder="https://example.com/path-banner.jpg"
+                value={thumbnail}
+                onChange={(e) => setThumbnail(e.target.value)}
+              />
+
               {/* Course Selector */}
               <div className="space-y-2 pt-2">
                 <label className="block text-sm font-medium text-foreground">
@@ -328,19 +411,19 @@ export function InstructorPathsPage() {
                   Choose courses to sequence into this learning path. Students will follow this order.
                 </p>
 
-                {instructorCourses.length === 0 ? (
+                {pickerCourses.length === 0 ? (
                   <p className="text-xs text-muted italic">
                     No instructor courses found. You can add courses later.
                   </p>
                 ) : (
                   <div className="max-h-48 overflow-y-auto space-y-1.5 rounded-xl border border-border p-2">
-                    {instructorCourses.map((c) => {
-                      const isSelected = selectedCourseIds.includes(c.courseId)
+                    {pickerCourses.map((c) => {
+                      const isSelected = selectedCourseIds.includes(c.id)
                       return (
                         <button
                           type="button"
-                          key={c.courseId}
-                          onClick={() => toggleCourseSelection(c.courseId)}
+                          key={c.id}
+                          onClick={() => toggleCourseSelection(c.id)}
                           className={`flex w-full items-center justify-between rounded-lg p-2.5 text-left text-xs transition-colors ${
                             isSelected
                               ? 'bg-primary/10 border border-primary/30 text-primary-dark font-medium'
@@ -354,14 +437,50 @@ export function InstructorPathsPage() {
                     })}
                   </div>
                 )}
+
+                {selectedCourseIds.length > 1 && (
+                  <div className="space-y-1.5 pt-2">
+                    <p className="text-xs font-medium text-foreground">Order students will follow</p>
+                    <ol className="space-y-1 rounded-xl border border-border p-2">
+                      {selectedCourseIds.map((id, index) => (
+                        <li key={id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground">
+                          <span className="truncate">
+                            <span className="mr-2 font-semibold text-muted">{index + 1}.</span>
+                            {titleOf(id)}
+                          </span>
+                          <span className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => moveCourse(index, -1)}
+                              disabled={index === 0}
+                              aria-label={`Move ${titleOf(id)} up`}
+                              className="rounded-md p-1 text-muted hover:bg-surface-muted disabled:opacity-30"
+                            >
+                              <ArrowUp className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveCourse(index, 1)}
+                              disabled={index === selectedCourseIds.length - 1}
+                              aria-label={`Move ${titleOf(id)} down`}
+                              className="rounded-md p-1 text-muted hover:bg-surface-muted disabled:opacity-30"
+                            >
+                              <ArrowDown className="size-3.5" />
+                            </button>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-border">
-                <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>
+                <Button type="button" variant="secondary" onClick={resetForm}>
                   Cancel
                 </Button>
-                <Button type="submit" loading={createMutation.isPending}>
-                  <Sparkles className="size-4" /> Create Path
+                <Button type="submit" loading={saveMutation.isPending}>
+                  <Sparkles className="size-4" /> {editingId ? 'Save Changes' : 'Create Path'}
                 </Button>
               </div>
             </form>

@@ -24,6 +24,15 @@ export const enrollInCourse = async (
       return;
     }
 
+    // Only student accounts take courses. Instructors / admins manage them.
+    if (req.userRole !== "student") {
+      res.status(403).json({
+        success: false,
+        message: "Only student accounts can enroll in courses",
+      });
+      return;
+    }
+
     if (!mongoose.isValidObjectId(courseId)) {
       res.status(400).json({
         success: false,

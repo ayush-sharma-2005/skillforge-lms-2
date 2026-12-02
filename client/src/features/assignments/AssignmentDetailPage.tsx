@@ -15,7 +15,7 @@ import { Badge, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { Button } from '@/components/ui/Button'
 import { getErrorMessage } from '@/lib/api'
 import { formatDate, formatRelative } from '@/lib/format'
-import { fetchAssignment, submitAssignment, fetchSubmissionDetail, fetchMyAssignedReviews } from './api'
+import { fetchAssignment, submitAssignment, fetchMyAssignedReviews } from './api'
 import type { Assignment, Submission, PeerReview } from './types'
 
 interface AssignmentDetailData {
@@ -44,16 +44,10 @@ export function AssignmentDetailPage() {
         fetchMyAssignedReviews(),
       ])
 
-      let sub: Submission | null = null
-      try {
-        const subRes = await fetchSubmissionDetail(assignmentId)
-        sub = subRes.submission
-      } catch {
-        sub = null
-      }
+      const sub: Submission | null = assignRes.submission
 
       const received = assignRes.assignment.allowPeerReview
-        ? reviewsRes.reviews.filter(
+        ? (reviewsRes.reviews ?? []).filter(
             (r) => r.assignmentId === assignmentId && r.status === 'submitted',
           )
         : []
@@ -269,7 +263,7 @@ export function AssignmentDetailPage() {
                     </span>
                   </div>
                   <p className="text-sm text-foreground leading-relaxed">{submission.aiEvaluation.feedback}</p>
-                  {submission.aiEvaluation.suggestions.length > 0 && (
+                  {(submission.aiEvaluation.suggestions?.length ?? 0) > 0 && (
                     <div className="space-y-1">
                       <p className="text-xs text-muted font-medium">Suggestions for improvement:</p>
                       <ul className="space-y-1">

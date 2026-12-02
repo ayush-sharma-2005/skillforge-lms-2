@@ -1,6 +1,6 @@
 // Shapes mirror the server responses (server/src/modules/*).
 
-export type UserRole = 'student' | 'instructor' | 'admin' | 'org_admin'
+export type UserRole = 'student' | 'instructor' | 'admin' | 'org_admin' | 'guardian'
 
 export interface User {
   id: string

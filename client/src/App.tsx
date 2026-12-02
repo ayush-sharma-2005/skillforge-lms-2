@@ -62,6 +62,7 @@ const OrgDetailPage = lazy(() => import('@/features/orgAdmin/OrgDetailPage').the
 
 // Guardian invite flow
 const MyGuardiansPage = lazy(() => import('@/features/guardian/MyGuardiansPage').then((m) => ({ default: m.MyGuardiansPage })))
+const GuardianAccessPage = lazy(() => import('@/features/guardian/GuardianAccessPage').then((m) => ({ default: m.GuardianAccessPage })))
 const AcceptInvitePage = lazy(() => import('@/features/guardian/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
 
 // Guardian
@@ -95,6 +96,17 @@ export default function App() {
         element={
           <SessionGate>
             <RegisterPage />
+          </SessionGate>
+        }
+      />
+      {/* Parents/guardians: email + invite code, no student account needed */}
+      <Route
+        path="/guardian/access"
+        element={
+          <SessionGate>
+            <Suspense fallback={<PageFallback />}>
+              <GuardianAccessPage />
+            </Suspense>
           </SessionGate>
         }
       />

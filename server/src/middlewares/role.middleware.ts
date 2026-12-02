@@ -2,7 +2,12 @@ import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "./auth.middleware";
 import { ApiError } from "../utils/ApiError";
 
-type UserRole = "student" | "instructor" | "admin" | "org_admin";
+type UserRole =
+  | "student"
+  | "instructor"
+  | "admin"
+  | "org_admin"
+  | "guardian";
 
 export const authorize = (...allowedRoles: UserRole[]) => {
   return (

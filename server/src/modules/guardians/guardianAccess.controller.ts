@@ -1,9 +1,11 @@
 ﻿import type { Response } from "express";
 import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 
 import { GuardianAccess } from "./guardianAccess.model";
 import { User } from "../auth/auth.model";
+import { setAuthCookie } from "../auth/auth.controller";
 import { Course } from "../courses/course.model";
 import Enrollment from "../enrollments/enrollment.model";
 import Lesson from "../lessons/lesson.model";
@@ -12,6 +14,7 @@ import { Certificate } from "../certificates/certificate.model";
 import { LearningSession } from "../learningTime/learningSession.model";
 
 import {
+  type GuardianAccessInput,
   type InviteGuardianInput,
   type UpdateGuardianPermissionsInput,
 } from "./guardianAccess.validation";
@@ -96,6 +99,102 @@ export const inviteGuardian = asyncHandler(async (req, res: Response) => {
       status: link.status,
       inviteToken: link.inviteToken,
       permissions: link.permissions,
+    },
+  });
+});
+
+// GUARDIAN ACCESS WITH EMAIL + INVITE CODE - public (no password, no student account)
+// The parent enters the email the student invited and the invite code. We create a
+// password-less "guardian" account (or reuse it) and sign the parent in.
+export const accessWithInviteCode = asyncHandler(async (req, res: Response) => {
+  const { email, code } = req.body as GuardianAccessInput;
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const link = await GuardianAccess.findOne({
+    inviteToken: code.trim(),
+    guardianEmail: normalizedEmail,
+  });
+
+  // Same message for a wrong email and a wrong code so neither can be guessed separately.
+  if (!link) {
+    throw new ApiError(401, "Invalid email or invite code");
+  }
+
+  if (link.status === "revoked") {
+    throw new ApiError(403, "This invitation was revoked by the student");
+  }
+
+  if (link.status !== "pending" && link.status !== "accepted") {
+    throw new ApiError(403, "This invitation is no longer active");
+  }
+
+  let guardianUser = await User.findOne({ email: normalizedEmail });
+
+  // Never sign someone into a real account (student, instructor, admin...) with just a code.
+  if (guardianUser && guardianUser.role !== "guardian") {
+    throw new ApiError(
+      409,
+      "This email already has a SkillForge account. Please log in with it, then open the invite link."
+    );
+  }
+
+  if (guardianUser && !guardianUser.isActive) {
+    throw new ApiError(
+      403,
+      "Your account has been deactivated. Please contact administrator."
+    );
+  }
+
+  if (!guardianUser) {
+    const localPart = normalizedEmail.split("@")[0] ?? "";
+    const displayName =
+      localPart.length >= 2
+        ? localPart.charAt(0).toUpperCase() + localPart.slice(1, 80)
+        : "Guardian";
+
+    guardianUser = await User.create({
+      name: displayName,
+      email: normalizedEmail,
+      // Random password nobody knows: this account signs in with the invite code
+      // (or can set a password later through "Forgot password").
+      password: await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12),
+      role: "guardian",
+      isEmailVerified: false,
+    });
+  }
+
+  if (
+    link.status === "accepted" &&
+    link.guardianUser &&
+    link.guardianUser.toString() !== guardianUser.id
+  ) {
+    throw new ApiError(
+      409,
+      "This invitation has already been used by another account"
+    );
+  }
+
+  if (link.status !== "accepted") {
+    link.guardianUser = new mongoose.Types.ObjectId(guardianUser.id);
+    link.status = "accepted";
+    link.acceptedAt = new Date();
+    await link.save();
+  }
+
+  setAuthCookie(res, guardianUser.id);
+
+  res.status(200).json({
+    success: true,
+    message: "Guardian access granted successfully",
+    data: {
+      user: {
+        id: guardianUser.id,
+        name: guardianUser.name,
+        email: guardianUser.email,
+        role: guardianUser.role,
+        isEmailVerified: guardianUser.isEmailVerified,
+      },
+      studentId: link.student,
     },
   });
 });

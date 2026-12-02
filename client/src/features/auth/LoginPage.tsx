@@ -116,6 +116,11 @@ export function LoginPage() {
           <Link to="/register" className="font-bold text-foreground underline-offset-4 hover:underline">
             Create a New Account
           </Link>
+          <br />
+          Parent or guardian?{' '}
+          <Link to="/guardian/access" className="font-bold text-foreground underline-offset-4 hover:underline">
+            Use your invite code
+          </Link>
         </>
       }
     >
