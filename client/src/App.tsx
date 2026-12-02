@@ -31,6 +31,9 @@ const PeerReviewDetailPage = lazy(() => import('@/features/peerReview/PeerReview
 const CertificatesPage = lazy(() => import('@/features/certificates/CertificatesPage').then((m) => ({ default: m.CertificatesPage })))
 const VerifyCertificatePage = lazy(() => import('@/features/certificates/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })))
 
+// Notifications
+const NotificationsPage = lazy(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
+
 // Wishlist
 const WishlistPage = lazy(() => import('@/features/wishlist/WishlistPage').then((m) => ({ default: m.WishlistPage })))
 
@@ -131,6 +134,14 @@ export default function App() {
             element={
               <Suspense fallback={<PageFallback />}>
                 <MyCoursesPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <NotificationsPage />
               </Suspense>
             }
           />

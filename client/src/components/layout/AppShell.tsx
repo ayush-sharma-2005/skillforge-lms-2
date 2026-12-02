@@ -4,6 +4,7 @@ import { LogOut, Mail, Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/Feedback'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useAuth } from '@/context/AuthContext'
 import { initials, roleLabels } from '@/lib/format'
 import { cn } from '@/lib/cn'
@@ -128,6 +129,8 @@ export function AppShell() {
           <div className="flex-1" />
 
           <ThemeToggle />
+
+          <NotificationBell />
 
           <Link
             to="/profile"

@@ -6,6 +6,7 @@ import { Submission } from "./submission.model";
 import { Course } from "../courses/course.model";
 import Lesson from "../lessons/lesson.model";
 import Enrollment from "../enrollments/enrollment.model";
+import { User } from "../auth/auth.model";
 
 import {
   type CreateAssignmentInput,
@@ -16,6 +17,7 @@ import {
 
 import { runPlagiarismCheck } from "./plagiarism.service";
 import { evaluateSubmissionWithAi } from "./aiEvaluation.service";
+import { createNotification } from "../notifications/notification.service";
 
 import { asyncHandler } from "../../utils/asyncHandler";
 import { ApiError } from "../../utils/ApiError";
@@ -28,6 +30,19 @@ function stripAnswerKey(assignment: any) {
     obj.questions = obj.questions.map(({ correctIndex: _hidden, ...rest }: any) => rest);
   }
   return obj;
+}
+
+async function notifyInstructorOfSubmission(assignment: any, studentId: string) {
+  const student = await User.findById(studentId).select("name");
+  await createNotification({
+    user: assignment.instructor,
+    type: "new_submission",
+    title: "Naya submission aaya",
+    message: `${student?.name ?? "Ek student"} ne "${assignment.title}" submit kiya.`,
+    link: `/instructor/assignments/${assignment._id}/submissions`,
+    // A resubmission before grading should not pile up duplicate alerts.
+    dedupeKey: `submission:${assignment._id}:${studentId}:${new Date().toISOString().slice(0, 10)}`,
+  });
 }
 
 // CREATE ASSIGNMENT — Instructor of course or Admin
@@ -438,6 +453,8 @@ export const submitAssignment = asyncHandler(async (req, res: Response) => {
       throw err;
     }
 
+    await notifyInstructorOfSubmission(assignment, userId);
+
     res.status(200).json({
       success: true,
       message: "Quiz submitted and graded instantly",
@@ -490,6 +507,8 @@ export const submitAssignment = asyncHandler(async (req, res: Response) => {
   if (assignment.aiEvaluationEnabled) {
     await evaluateSubmissionWithAi(submission._id.toString());
   }
+
+  await notifyInstructorOfSubmission(assignment, userId);
 
   // Fetch updated submission with reports
   const updatedSubmission = await Submission.findById(submission._id);
@@ -639,6 +658,14 @@ export const gradeSubmission = asyncHandler(async (req, res: Response) => {
 
   submission.status = "graded";
   await submission.save();
+
+  await createNotification({
+    user: submission.student,
+    type: "grade_received",
+    title: "Grade mil gaya",
+    message: `"${assignment.title}" mein aapko ${finalScore}/${assignment.maxScore} mile hain.`,
+    link: `/courses/${submission.course}/assignments/${assignment._id}`,
+  });
 
   res.status(200).json({
     success: true,

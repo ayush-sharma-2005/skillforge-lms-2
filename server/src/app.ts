@@ -30,6 +30,7 @@ import guardianRoutes from "./modules/guardians/guardianAccess.routes";
 import organizationRoutes from "./modules/organizations/organization.routes";
 import uploadRoutes from "./modules/uploads/upload.routes";
 import sectionRoutes from "./modules/sections/section.routes";
+import notificationRoutes from "./modules/notifications/notification.routes";
 
 const app = express();
 
@@ -109,6 +110,7 @@ app.use("/api/guardians", guardianRoutes);
 app.use("/api/organizations", organizationRoutes);
 app.use("/api/uploads", uploadRoutes);
 app.use("/api/sections", sectionRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // Unknown routes
 app.use((_req, res) => {
