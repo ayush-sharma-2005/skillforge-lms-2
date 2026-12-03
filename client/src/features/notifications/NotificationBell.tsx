@@ -83,7 +83,7 @@ export function NotificationBell() {
           </div>
 
           {items.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-muted">Abhi koi notification nahi hai.</p>
+            <p className="px-4 py-8 text-center text-sm text-muted">No notifications yet.</p>
           ) : (
             <ul className="max-h-96 divide-y divide-border overflow-y-auto">
               {items.map((item) => (
@@ -116,7 +116,7 @@ export function NotificationBell() {
             onClick={() => setOpen(false)}
             className="block border-t border-border px-4 py-3 text-center text-sm font-semibold text-primary hover:bg-surface-muted"
           >
-            Sab dekho
+            View all
           </Link>
         </div>
       )}

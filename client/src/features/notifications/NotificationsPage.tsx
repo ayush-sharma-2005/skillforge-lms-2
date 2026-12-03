@@ -36,7 +36,7 @@ export function NotificationsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Notifications</h1>
-          <p className="mt-1 text-muted">Grades, new submissions aur deadlines ki updates.</p>
+          <p className="mt-1 text-muted">Updates about grades, new submissions and deadlines.</p>
         </div>
         <Button variant="secondary" disabled={unread === 0 || readAll.isPending} onClick={() => readAll.mutate()}>
           Mark all read
@@ -46,7 +46,7 @@ export function NotificationsPage() {
       {isLoading ? (
         <Skeleton className="h-40 rounded-2xl" />
       ) : items.length === 0 ? (
-        <EmptyState icon={<Bell className="size-6" />} title="Koi notification nahi" description="Jab kuch naya hoga yahan dikhega." />
+        <EmptyState icon={<Bell className="size-6" />} title="No notifications" description="New updates will show up here." />
       ) : (
         <div className="space-y-3">
           {items.map((item) => (

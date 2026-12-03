@@ -37,8 +37,8 @@ async function notifyInstructorOfSubmission(assignment: any, studentId: string) 
   await createNotification({
     user: assignment.instructor,
     type: "new_submission",
-    title: "Naya submission aaya",
-    message: `${student?.name ?? "Ek student"} ne "${assignment.title}" submit kiya.`,
+    title: "New submission received",
+    message: `${student?.name ?? "A student"} submitted "${assignment.title}".`,
     link: `/instructor/assignments/${assignment._id}/submissions`,
     // A resubmission before grading should not pile up duplicate alerts.
     dedupeKey: `submission:${assignment._id}:${studentId}:${new Date().toISOString().slice(0, 10)}`,
@@ -662,8 +662,8 @@ export const gradeSubmission = asyncHandler(async (req, res: Response) => {
   await createNotification({
     user: submission.student,
     type: "grade_received",
-    title: "Grade mil gaya",
-    message: `"${assignment.title}" mein aapko ${finalScore}/${assignment.maxScore} mile hain.`,
+    title: "Grade received",
+    message: `You scored ${finalScore}/${assignment.maxScore} on "${assignment.title}".`,
     link: `/courses/${submission.course}/assignments/${assignment._id}`,
   });
 

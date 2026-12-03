@@ -62,8 +62,8 @@ export async function createDeadlineReminders(now = new Date()): Promise<number>
       await createNotification({
         user: studentId,
         type: "deadline_tomorrow",
-        title: "Deadline kal hai",
-        message: `"${assignment.title}" ki due date ${assignment.dueDate.toLocaleString("en-IN")} hai.`,
+        title: "Deadline tomorrow",
+        message: `"${assignment.title}" is due on ${assignment.dueDate.toLocaleString("en-IN")}.`,
         link: `/courses/${assignment.course}/assignments/${assignment._id}`,
         dedupeKey,
       });
